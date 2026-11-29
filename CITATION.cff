@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use distributed-systems-skills, please cite it as below."
+title: "distributed-systems-skills: agent skills for idempotency, exactly-once effects and failure-mode analysis"
+type: software
+authors:
+  - family-names: Sharma
+    given-names: Abhishek
+    email: abhicse24@gmail.com
+    orcid: "https://orcid.org/0009-0007-1103-2103"
+    affiliation: "IEEE Senior Member"
+version: 0.1.0
+date-released: 2026-08-21
+license: MIT
+doi: 10.5281/zenodo.22037143
+repository-code: "https://github.com/abhisheksharma2411/distributed-systems-skills"
+url: "https://abhisheksharma2411.github.io"
+keywords:
+  - agent skills
+  - idempotency
+  - failure-mode analysis
+  - distributed systems
