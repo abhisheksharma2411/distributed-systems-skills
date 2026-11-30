@@ -21,6 +21,7 @@ Most agent skill packs cover the development lifecycle — testing, review, refa
 | [`money-movement-correctness`](skills/money-movement-correctness/SKILL.md) | Ledger invariants, double-entry, settlement windows, dispute handling, audit trails | ✅ Ready |
 | [`multi-region-and-replication-lag`](skills/multi-region-and-replication-lag/SKILL.md) | Read classification, read-your-writes mechanisms, lag budgets, failover thresholds, write conflicts | ✅ Ready |
 | [`observability-for-correctness`](skills/observability-for-correctness/SKILL.md) | Invariants as queries, age-based backlog alarms, job heartbeats, per-state gauges, directional reconciliation | ✅ Ready |
+| [`agent-tool-call-safety`](skills/agent-tool-call-safety/SKILL.md) | Agent repeat paths (timeout, context loss, parallel calls), run-scoped keys, replay and timeout results the model can act on, prepare/commit for irreversible tools, a ledger instead of the transcript | ✅ Ready |
 
 **Coordination and flow**
 
