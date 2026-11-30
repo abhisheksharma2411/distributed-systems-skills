@@ -62,7 +62,18 @@ Some material is worth carrying into a review on its own, separately from the sk
 
 ## Installation
 
-Copy the skill directory into your agent's skills path:
+As a Claude Code plugin, which installs every skill and picks up new releases
+with `claude plugin update`:
+
+```bash
+claude plugin marketplace add abhisheksharma2411/distributed-systems-skills
+claude plugin install distributed-systems-skills@distributed-systems-skills
+```
+
+Skills installed this way are namespaced, e.g.
+`distributed-systems-skills:idempotency-and-exactly-once`.
+
+Or copy the skill directory into your agent's skills path:
 
 ```bash
 # Claude Code

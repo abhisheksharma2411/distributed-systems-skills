@@ -1,0 +1,18 @@
+{
+  "name": "distributed-systems-skills",
+  "version": "0.1.0",
+  "description": "Agent skills for production correctness in distributed systems: idempotency, partial failure, consistency, money movement.",
+  "author": {
+    "name": "Abhishek Sharma"
+  },
+  "homepage": "https://github.com/abhisheksharma2411/distributed-systems-skills",
+  "repository": "https://github.com/abhisheksharma2411/distributed-systems-skills",
+  "license": "MIT",
+  "keywords": [
+    "distributed-systems",
+    "idempotency",
+    "correctness",
+    "payments",
+    "reliability"
+  ]
+}

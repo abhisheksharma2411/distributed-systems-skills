@@ -12,6 +12,8 @@
 //   cross-references - every `skill-name` reference in a SKILL.md resolves
 //   routing          - descriptions distinct enough to route, and no two eval
 //                      cases contradicting each other about who owns a prompt
+//   plugin manifest  - the Claude Code plugin and marketplace manifests agree
+//                      with each other and with the CHANGELOG
 //
 // Exit code: 1 if any error (or any warning with --strict), 0 otherwise.
 
@@ -644,6 +646,112 @@ function checkOrphans(skills, { casesDir = CASES_DIR, fixturesDir = FIXTURES_DIR
   return found;
 }
 
+// The newest released version in a Keep a Changelog file: the first
+// `## [x.y.z]` heading, skipping `## [Unreleased]`. Null if there is none.
+function latestReleasedVersion(changelogText) {
+  for (const line of changelogText.split('\n')) {
+    const m = line.match(/^## \[(\d+\.\d+\.\d+)\]/);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+const readJson = (file, label, found) => {
+  if (!fs.existsSync(file)) {
+    found.push(`${label}: missing; the pack installs as a Claude Code plugin from this file`);
+    return null;
+  }
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    found.push(`${label}: not valid JSON (${e.message})`);
+    return null;
+  }
+};
+
+/**
+ * The plugin manifest, the marketplace entry and the CHANGELOG agree.
+ *
+ * `claude plugin validate` checks each manifest's shape. It cannot know three
+ * things that are specific to how this pack ships, each of which fails without
+ * an error anywhere — the plugin installs, and is wrong:
+ *
+ * - **A pinned version that never moves.** Setting `version` in plugin.json
+ *   keeps installed users on it until it changes. A release that bumps the
+ *   CHANGELOG and not the manifest never reaches anyone who already installed.
+ *   So the manifest version must be the newest released CHANGELOG version.
+ * - **A `skills` list on the marketplace entry.** When the entry's source is
+ *   the marketplace root, listing skills there loads only those and stops the
+ *   `skills/` scan. The next skill added to the pack would silently not ship.
+ * - **Two names, or two versions, for one plugin.** `enabledPlugins` uses the
+ *   entry's name and components are namespaced under the manifest's; the
+ *   manifest's version overrides the entry's. A mismatch is a catalogue that
+ *   describes something other than what installs.
+ *
+ * `root` is injectable so a test can drive this against a temp tree.
+ */
+function checkPluginManifest(root = ROOT) {
+  const found = [];
+  const dir = path.join(root, '.claude-plugin');
+  const pluginFile = path.join(dir, 'plugin.json');
+  const marketFile = path.join(dir, 'marketplace.json');
+  const shown = (f) => path.relative(root, f);
+  const P = shown(pluginFile);
+  const M = shown(marketFile);
+  const plugin = readJson(pluginFile, P, found);
+  const market = readJson(marketFile, M, found);
+  if (!plugin || !market) return found;
+
+  if (typeof plugin.name !== 'string' || !KEBAB.test(plugin.name)) {
+    found.push(`${P}: name ${JSON.stringify(plugin.name)} must be kebab-case`);
+  }
+
+  const entries = Array.isArray(market.plugins) ? market.plugins : [];
+  const entry = entries.find((e) => e && e.name === plugin.name);
+  if (!entry) {
+    found.push(
+      `${M}: no plugin entry is named ${JSON.stringify(plugin.name)}, the name in ${P}. ` +
+        'enabledPlugins would use one name and the skills would be namespaced under the other'
+    );
+  } else {
+    if (entry.source !== './' && entry.source !== '.') {
+      found.push(
+        `${M}: entry ${JSON.stringify(entry.name)} has source ${JSON.stringify(entry.source)}; ` +
+          'it must be "./", the directory that holds skills/ and this manifest'
+      );
+    }
+    if (entry.skills !== undefined) {
+      found.push(
+        `${M}: entry ${JSON.stringify(entry.name)} lists skills. With the marketplace root as ` +
+          'source, that loads only the listed ones and stops the skills/ scan, so a skill ' +
+          'added later would silently not ship. Remove the list'
+      );
+    }
+    if (entry.version !== undefined && entry.version !== plugin.version) {
+      found.push(
+        `${M}: entry version ${JSON.stringify(entry.version)} differs from ${P} ` +
+          `version ${JSON.stringify(plugin.version)}, which is the one that installs`
+      );
+    }
+  }
+
+  const changelog = path.join(root, 'CHANGELOG.md');
+  const released = fs.existsSync(changelog)
+    ? latestReleasedVersion(fs.readFileSync(changelog, 'utf8'))
+    : null;
+  if (typeof plugin.version !== 'string') {
+    found.push(`${P}: version is missing; pin it to the newest CHANGELOG release`);
+  } else if (released === null) {
+    found.push(`${shown(changelog)}: no released version heading to check ${P} against`);
+  } else if (plugin.version !== released) {
+    found.push(
+      `${P}: version ${plugin.version} is not the newest CHANGELOG release ${released}. ` +
+        'The version pins installed users, so a release that does not bump it never reaches them'
+    );
+  }
+  return found;
+}
+
 function main() {
   const skills = listSkillDirs();
   const existing = new Set(skills);
@@ -670,6 +778,9 @@ function main() {
   checkOrphans(skills);
   for (const message of checkRoster(skills, rosterEntries())) {
     error(rel(README), message);
+  }
+  for (const finding of checkPluginManifest()) {
+    errors.push(finding);
   }
 
   for (const e of errors) console.error(`ERROR ${e}`);
@@ -707,5 +818,7 @@ if (require.main === module) {
     EXTERNAL_OWNERS,
     fixtureOwner,
     checkOrphans,
+    checkPluginManifest,
+    latestReleasedVersion,
   };
 }

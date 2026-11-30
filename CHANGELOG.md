@@ -9,6 +9,23 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **The pack installs as a Claude Code plugin.** `.claude-plugin/plugin.json`
+  and a one-plugin `marketplace.json` let the whole pack install with
+  `claude plugin marketplace add` and `claude plugin install`, instead of
+  copying directories by hand and copying them again for every new skill.
+  `claude plugin validate --strict` passes on both manifests, and an install
+  into a clean config directory lists all sixteen skills.
+
+  The validator now checks three ways the plugin can install and still be
+  wrong, none of which `claude plugin validate` can see. The manifest
+  `version` pins installed users until it changes, so it must equal the newest
+  released version in this file; a release that forgets the bump never reaches
+  anyone who already installed. The marketplace entry must not list `skills`,
+  because with the repository root as its source that turns off the `skills/`
+  scan and the next skill added would silently not ship. And the entry's name,
+  source and version must agree with the manifest. Every one of these was
+  verified by breaking it, including dropping the call from the validator run.
+
 - **Two routing claims the validator now checks.** Both were assertions a case
   file made about where a prompt routes, and neither was verified; each passed
   every existing check while recording a result nothing had tested.

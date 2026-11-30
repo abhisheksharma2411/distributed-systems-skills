@@ -1,0 +1,16 @@
+{
+  "name": "distributed-systems-skills",
+  "owner": {
+    "name": "Abhishek Sharma"
+  },
+  "metadata": {
+    "description": "Production-correctness skills for distributed systems, from one author's pack."
+  },
+  "plugins": [
+    {
+      "name": "distributed-systems-skills",
+      "source": "./",
+      "description": "Agent skills for production correctness in distributed systems: idempotency, partial failure, consistency, money movement."
+    }
+  ]
+}
