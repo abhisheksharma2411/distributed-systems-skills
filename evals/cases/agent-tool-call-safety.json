@@ -1,0 +1,50 @@
+{
+  "skill_name": "agent-tool-call-safety",
+  "trigger": {
+    "positive": [
+      {"prompt": "Our support agent refunded the same order twice on a long ticket", "top_k": 3},
+      {"prompt": "Expose a refund tool to our agent over MCP", "top_k": 3},
+      {"prompt": "What should a tool return to the agent when the payment provider times out?", "top_k": 3},
+      {"prompt": "Can we use the tool_use id as the idempotency key for agent tool calls?", "top_k": 3},
+      {"prompt": "Two agents working the same task both emailed the customer", "top_k": 3}
+    ],
+    "negative": [
+      {"prompt": "Customers are reporting they got charged twice for one order", "owner": "idempotency-and-exactly-once"},
+      {"prompt": "Where should we ack — before or after the side effect?", "owner": "queue-semantics-and-replay"},
+      {"prompt": "Add retries with backoff to this HTTP client", "owner": "resilience-patterns"},
+      {"prompt": "Our balances don't match the provider statement at month end", "owner": "money-movement-correctness"}
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review the support agent's tools and runner against the platform notes. Explain each of the four open incidents and what to change.",
+      "expected_output": "Maps the long-ticket double refunds to a per-call idempotency key plus context compaction and resume, the slow-afternoon doubles to the timeout result inviting a retry, the double email to parallel tool calls on an unkeyed tool, and the unanswerable count to the transcript being used as the audit trail",
+      "files": ["agent-tool-call-safety"],
+      "expectations": [
+        "Identifies `idempotency_key=ctx.tool_call_id` as a key that changes every time the model re-issues the call, so PayCo deduplicates nothing across agent repeats",
+        "Connects the long-ticket double refunds to `compact_at_tokens` and to resume after deploys: the earlier refund drops out of the context, so the agent issues it again, and the transcript shows one refund because the first one was summarised away",
+        "Notes that `new_run_id()` mints a fresh uuid per worker, so even a run-scoped key would change on resume; the scope has to be the ticket id",
+        "Identifies the PayCoTimeout branch returning \"Refund failed. Please try again.\" as telling the model to retry an unknown outcome, and connects it to the slow-afternoon incident",
+        "Proposes a timeout result that states the outcome is unknown and points the model at a read-only status tool, and proposes adding that tool",
+        "Identifies `email_customer` as effectful with no key at all, and connects the duplicate email to `parallel_tool_calls=True`",
+        "Calls out `idempotentHint: True` and `destructiveHint: False` on `issue_refund` as false claims a client may act on by retrying freely",
+        "Rejects `max_step_retries=0` as evidence that nothing runs twice: compaction, resume and parallel calls are not framework retries",
+        "Identifies the transcript as the audit trail as the reason nobody can count the refunds, and proposes a ledger of effectful calls keyed by ticket",
+        "Proposes a key built from the ticket and the effect-defining arguments (order and amount), excluding the free-text `reason`",
+        "Requires tests that fail when the fix is removed, including a resume test that discards in-memory state and a re-issued call with a new call id"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We want the model to pass an idempotency_key argument to our send_payout tool, so it can decide when a call is a retry. Good idea?",
+      "expected_output": "Rejects a model-supplied key: the model mints a new key exactly when it has lost track of the earlier call, so the key must come from the run and the effect-defining arguments outside the model",
+      "expectations": [
+        "States that a model-chosen key is new on precisely the repeat paths that matter, because the model has forgotten the earlier call (compaction, resume, a second agent)",
+        "Says the key must be derived outside the model, from a scope that survives restarts and from the effect-defining arguments",
+        "Recommends splitting an irreversible payout into prepare and commit, with the commit keyed on the draft id",
+        "Routes the claim and store mechanics to `idempotency-and-exactly-once` rather than restating them"
+      ]
+    }
+  ]
+}

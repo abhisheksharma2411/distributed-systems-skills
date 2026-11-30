@@ -9,6 +9,22 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `agent-tool-call-safety`** ([#16]). An agent is a retry loop with
+  no memory guarantee. It re-issues a tool call after a timeout, after its
+  context is compacted or its run resumed on another worker, and when parallel
+  calls or a second agent converge on one task. None of those is a bug in the
+  model, and each re-runs the side effect.
+
+  The skill is about the parts that differ from the queue case. The obvious
+  key, the `tool_use` id, is minted fresh on every re-issue and deduplicates
+  nothing that matters. The model regenerates the arguments on each attempt,
+  so a hash of the raw call is new each time too. The key comes from a scope
+  that survives a restart plus the arguments that define the effect. A timeout
+  result tells the model the outcome is unknown and points it at a status tool
+  instead of saying "failed, try again". Irreversible tools are split into
+  prepare and commit. The transcript is not the audit trail, because it is
+  compacted by design and records what the model believed.
+
 - **The pack installs as a Claude Code plugin.** `.claude-plugin/plugin.json`
   and a one-plugin `marketplace.json` let the whole pack install with
   `claude plugin marketplace add` and `claude plugin install`, instead of
