@@ -33,6 +33,8 @@ const {
   fixtureOwner,
   checkOrphans,
   EXTERNAL_OWNERS,
+  checkPluginManifest,
+  latestReleasedVersion,
 } = require('./validate-skills.js');
 
 // Built rather than written literally so this file does not contain fences that
@@ -736,6 +738,140 @@ test('plannedSkills and the roster cannot disagree about what is listed', () => 
       rosterEntries(file).map((e) => e.name).sort(),
       ['alpha-one', 'beta-two']
     );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// -- plugin manifest ----------------------------------------------------------
+
+// Each case starts from a tree that passes and breaks one thing, so a finding
+// is attributable to that one thing rather than to a fixture that was wrong in
+// several ways at once.
+
+const GOOD_PLUGIN = { name: 'distributed-systems-skills', version: '0.2.0' };
+const GOOD_ENTRY = { name: 'distributed-systems-skills', source: './' };
+const GOOD_CHANGELOG = '# Changelog\n\n## [Unreleased]\n\n## [0.2.0] - 2026-11-30\n\n## [0.1.0] - 2026-08-21\n';
+
+function pluginTree({ plugin = GOOD_PLUGIN, entry = GOOD_ENTRY, changelog = GOOD_CHANGELOG, omit = [] } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dss-plugin-'));
+  fs.mkdirSync(path.join(dir, '.claude-plugin'));
+  const write = (name, body) => {
+    if (!omit.includes(name)) fs.writeFileSync(path.join(dir, name), body);
+  };
+  write('.claude-plugin/plugin.json', typeof plugin === 'string' ? plugin : JSON.stringify(plugin));
+  write('.claude-plugin/marketplace.json', JSON.stringify({ name: 'm', owner: { name: 'o' }, plugins: [entry] }));
+  write('CHANGELOG.md', changelog);
+  return dir;
+}
+
+function manifestFindings(options) {
+  const dir = pluginTree(options);
+  try {
+    return checkPluginManifest(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('a consistent plugin, entry and changelog report nothing', () => {
+  assert.deepEqual(manifestFindings(), []);
+});
+
+test('the repository itself passes the plugin check', () => {
+  assert.deepEqual(checkPluginManifest(), []);
+});
+
+test('the newest released version skips Unreleased', () => {
+  assert.equal(latestReleasedVersion(GOOD_CHANGELOG), '0.2.0');
+  assert.equal(latestReleasedVersion('# Changelog\n\n## [Unreleased]\n'), null);
+});
+
+test('a release the manifest was not bumped for is reported', () => {
+  // The silent one: installed users stay pinned to the old version and never
+  // see the release, while every manifest is individually valid.
+  const found = manifestFindings({ plugin: { ...GOOD_PLUGIN, version: '0.1.0' } });
+  assert.equal(found.length, 1);
+  assert.match(found[0], /version 0\.1\.0 is not the newest CHANGELOG release 0\.2\.0/);
+});
+
+test('a manifest with no version is reported, since nothing then pins it to a release', () => {
+  const found = manifestFindings({ plugin: { name: GOOD_PLUGIN.name } });
+  assert.equal(found.length, 1);
+  assert.match(found[0], /version is missing/);
+});
+
+test('a changelog with no release to compare against is reported', () => {
+  const found = manifestFindings({ changelog: '# Changelog\n\n## [Unreleased]\n' });
+  assert.equal(found.length, 1);
+  assert.match(found[0], /no released version heading/);
+});
+
+test('a skills list on the marketplace entry is reported', () => {
+  // It turns the skills/ scan off: the next skill added would not ship.
+  const found = manifestFindings({ entry: { ...GOOD_ENTRY, skills: ['./skills/caching-and-staleness'] } });
+  assert.equal(found.length, 1);
+  assert.match(found[0], /lists skills/);
+});
+
+test('an entry pointing anywhere but the root is reported', () => {
+  const found = manifestFindings({ entry: { ...GOOD_ENTRY, source: './skills' } });
+  assert.equal(found.length, 1);
+  assert.match(found[0], /must be "\.\/"/);
+  assert.deepEqual(manifestFindings({ entry: { ...GOOD_ENTRY, source: '.' } }), [], '"." is the root too');
+});
+
+test('an entry version that disagrees with the manifest is reported', () => {
+  const found = manifestFindings({ entry: { ...GOOD_ENTRY, version: '0.1.0' } });
+  assert.equal(found.length, 1);
+  assert.match(found[0], /entry version "0\.1\.0" differs/);
+  assert.deepEqual(manifestFindings({ entry: { ...GOOD_ENTRY, version: '0.2.0' } }), []);
+});
+
+test('an entry under a different name than the manifest is reported', () => {
+  const found = manifestFindings({ entry: { ...GOOD_ENTRY, name: 'dss' } });
+  assert.equal(found.length, 1);
+  assert.match(found[0], /no plugin entry is named "distributed-systems-skills"/);
+});
+
+test('a manifest name that is not kebab-case is reported', () => {
+  const found = manifestFindings({
+    plugin: { ...GOOD_PLUGIN, name: 'Distributed Skills' },
+    entry: { ...GOOD_ENTRY, name: 'Distributed Skills' },
+  });
+  assert.equal(found.length, 1);
+  assert.match(found[0], /must be kebab-case/);
+});
+
+test('a missing or unparseable manifest is reported, not skipped', () => {
+  const missing = manifestFindings({ omit: ['.claude-plugin/marketplace.json'] });
+  assert.equal(missing.length, 1);
+  assert.match(missing[0], /^\.claude-plugin\/marketplace\.json: missing/);
+
+  const broken = manifestFindings({ plugin: '{"name": ' });
+  assert.equal(broken.length, 1);
+  assert.match(broken[0], /^\.claude-plugin\/plugin\.json: not valid JSON/);
+});
+
+test('the plugin check is wired into the validator run', () => {
+  // checkPluginManifest being right proves nothing if main() never calls it.
+  // Run the real CLI over a copy of the pack with the manifest one release behind.
+  const { spawnSync } = require('node:child_process');
+  const repo = path.resolve(__dirname, '..');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dss-wired-'));
+  try {
+    for (const entry of ['scripts', 'skills', 'evals', '.claude-plugin', 'README.md', 'CHANGELOG.md']) {
+      fs.cpSync(path.join(repo, entry), path.join(dir, entry), { recursive: true });
+    }
+    const manifest = path.join(dir, '.claude-plugin', 'plugin.json');
+    const plugin = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+    fs.writeFileSync(manifest, JSON.stringify({ ...plugin, version: '0.0.1' }));
+
+    const run = spawnSync(process.execPath, [path.join(dir, 'scripts', 'validate-skills.js')], {
+      encoding: 'utf8',
+    });
+    assert.equal(run.status, 1, run.stdout + run.stderr);
+    assert.match(run.stderr, /plugin\.json: version 0\.0\.1 is not the newest CHANGELOG release/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

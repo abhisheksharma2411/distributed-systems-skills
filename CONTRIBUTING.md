@@ -38,7 +38,7 @@ Before opening a pull request, run the validator:
 node scripts/validate-skills.js
 ```
 
-It needs nothing beyond Node itself and checks the frontmatter, the section anatomy, the eval-case minimums above, that every `files[]` entry resolves to a real fixture directory, that every `` `skill-name` `` cross-reference in a SKILL.md resolves to a skill that exists, and that the README roster lists every skill and that each row links to the skill it names. It exits non-zero on any error; warnings are reported but do not fail the run unless you pass `--strict`.
+It needs nothing beyond Node itself and checks the frontmatter, the section anatomy, the eval-case minimums above, that every `files[]` entry resolves to a real fixture directory, that every `` `skill-name` `` cross-reference in a SKILL.md resolves to a skill that exists, that the README roster lists every skill and that each row links to the skill it names, and that the Claude Code plugin manifests agree with each other and with the newest CHANGELOG release. A release therefore bumps `version` in `.claude-plugin/plugin.json` in the same commit that adds its CHANGELOG heading. It exits non-zero on any error; warnings are reported but do not fail the run unless you pass `--strict`.
 
 ## Cross-references
 
