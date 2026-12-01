@@ -26,6 +26,7 @@ This matters most where the effect is irreversible or externally visible: money 
 - Read-only endpoints and pure functions — naturally idempotent, no key needed
 - Deciding *whether* to retry and with what backoff — that's a resilience/retry-policy concern; this skill covers making the retry safe once you've decided to make it
 - General observability and alerting — see `observability-and-instrumentation`; this skill defines *what* to measure (duplicate rate, ledger drift)
+- Verifying, ordering and backfilling webhooks, and sending them so subscribers can deduplicate — see `webhook-delivery-and-consumption`; that skill puts the claim on the provider's event id, this one makes the claim hold
 - Why an agent repeats a tool call, and which key survives those repeats — see `agent-tool-call-safety`; that skill chooses the key and the result the model sees, this one makes the claim behind them hold
 - Keeping two services consistent without a shared transaction (sagas, transactional outbox, compensations) — that's a broader consistency problem; this skill covers making each individual step safe to repeat, which those patterns depend on
 
