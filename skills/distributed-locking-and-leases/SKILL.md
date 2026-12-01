@@ -24,6 +24,7 @@ So the lock service cannot give you mutual exclusion. What it can give you is an
 
 **NOT for:**
 - Making a single side effect safe to repeat — one atomic claim does that without a lock, and it works whether or not the lock held. See `idempotency-and-exactly-once`, which this skill depends on rather than replaces
+- Deciding which period a scheduled job processes and recording it as done — see `scheduled-jobs-and-distributed-cron`. A lock stops two runs at once; it does not stop a second run after the first has released it
 - In-process mutual exclusion — a mutex is the right tool and none of this applies
 - Transactions within one database — `SELECT … FOR UPDATE` is mutual exclusion the database can actually enforce, because it also owns the resource
 - Enumerating what else breaks when the lock service is down — see `failure-mode-analysis` for the outcome table; this skill covers the lock's own behaviour under that failure
