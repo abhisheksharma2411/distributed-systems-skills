@@ -9,6 +9,24 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `event-sourcing-and-projections`** ([#16]). An event-sourced system
+  rests on one property: the events can be folded again from the start and
+  give the same answer. Most of its defects break that property without
+  failing a test. An append that recomputes its version lets two commands
+  pass one check. A checkpoint committed apart from an additive read-model
+  write double-counts on every projector restart. A `BIGSERIAL` global
+  position commits out of order under load, and a checkpoint past the gap
+  skips the event for good. An email inside a projection goes out again on
+  every rebuild, and a rebuild that truncates the live table shows zeros
+  until it catches up. An `apply` that reads current config changes history
+  when it is rerun, and a snapshot with no fold version keeps the old answer
+  after the fold is fixed.
+
+  The fixture is a loyalty-points service with six incidents, each caused by
+  one of those in code that reads as correct. Publishing events out of the
+  service and consuming them from a broker stay with
+  `distributed-data-consistency` and `queue-semantics-and-replay`.
+
 - **Negative triggers whose owner never claims the prompt are now tracked**
   ([#43]). A negative trigger naming an in-pack owner says "this prompt belongs
   to that skill", and the owner's own case can confirm it by carrying the
