@@ -29,6 +29,9 @@ const {
   normalizePrompt,
   findDescriptionCollisions,
   findTriggerConflicts,
+  findUncorroborated,
+  compareUncorroborated,
+  parseUncorroboratedList,
   COLLISION_THRESHOLD,
   fixtureOwner,
   checkOrphans,
@@ -624,6 +627,162 @@ function runValidatorOn(mutate) {
     fs.writeFileSync(casePath, original);
   }
 }
+
+// -- routing: owners that never claim the prompt (#43) -----------------------
+//
+// A negative trigger says "this prompt belongs to that skill". When that skill
+// is in this pack, its own case can say whether it agrees. When it does not
+// carry the prompt as a positive, the claim is unverified. Those are allowed,
+// because forcing them to match would either bloat the owner's positives with
+// paraphrases or flatten every skill's negatives into one wording. They are
+// listed in evals/uncorroborated.json instead, so adding one is a visible,
+// reviewed decision and the list can only shrink honestly.
+
+test('a negative whose in-pack owner does not carry the prompt is uncorroborated', () => {
+  assert.deepEqual(
+    findUncorroborated({
+      alpha: caseFor([p('our checkout double charges')], []),
+      beta: caseFor([], [{ prompt: 'customers got charged twice', owner: 'alpha' }]),
+    }),
+    [{ skill: 'beta', prompt: 'customers got charged twice', owner: 'alpha' }]
+  );
+});
+
+test('a negative the owner carries as a positive is corroborated, punctuation aside', () => {
+  assert.deepEqual(
+    findUncorroborated({
+      alpha: caseFor([p('Our checkout double-charges!')], []),
+      beta: caseFor([], [{ prompt: 'our checkout double charges', owner: 'alpha' }]),
+    }),
+    []
+  );
+});
+
+test('owners outside the pack, and ownerless negatives, cannot be corroborated here', () => {
+  // Nothing in this repository can say whether an external skill would take the
+  // prompt, and an ownerless negative makes no claim to check.
+  assert.deepEqual(
+    findUncorroborated({
+      alpha: caseFor([], [
+        { prompt: 'add logging', owner: 'observability-and-instrumentation' },
+        { prompt: 'rename these variables' },
+      ]),
+    }),
+    []
+  );
+});
+
+test('uncorroborated triggers come back in a stable order', () => {
+  const found = findUncorroborated({
+    zeta: caseFor([], [{ prompt: 'b prompt', owner: 'alpha' }, { prompt: 'a prompt', owner: 'alpha' }]),
+    alpha: caseFor([p('something else')], []),
+    beta: caseFor([], [{ prompt: 'c prompt', owner: 'alpha' }]),
+  });
+  assert.deepEqual(
+    found.map((f) => `${f.skill}/${f.prompt}`),
+    ['beta/c prompt', 'zeta/a prompt', 'zeta/b prompt']
+  );
+});
+
+const U = (skill, prompt, owner) => ({ skill, prompt, owner });
+
+test('an uncorroborated trigger nobody listed is reported against its case', () => {
+  const findings = compareUncorroborated([U('beta', 'charged twice', 'alpha')], []);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].skill, 'beta');
+  assert.match(findings[0].message, /not listed in evals\/uncorroborated\.json/);
+  assert.match(findings[0].message, /positive trigger of `alpha`/);
+});
+
+test('a listed uncorroborated trigger is accepted, matched on words alone', () => {
+  assert.deepEqual(
+    compareUncorroborated([U('beta', 'Charged twice!', 'alpha')], [U('beta', 'charged twice', 'alpha')]),
+    []
+  );
+});
+
+test('a listed entry that is no longer uncorroborated is stale', () => {
+  // The owner took the prompt, or the trigger was reworded or removed. Either
+  // way the list now records a gap that is not there, so it has to shrink.
+  const findings = compareUncorroborated([], [U('beta', 'charged twice', 'alpha')]);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].skill, 'beta');
+  assert.match(findings[0].message, /stale/);
+});
+
+test('the same trigger under a different owner is not the listed one', () => {
+  const findings = compareUncorroborated(
+    [U('beta', 'charged twice', 'gamma')],
+    [U('beta', 'charged twice', 'alpha')]
+  );
+  assert.equal(findings.length, 2);
+});
+
+test('the list file must be an array of {skill, prompt, owner} with no duplicates', () => {
+  assert.deepEqual(parseUncorroboratedList('[]'), { entries: [], problems: [] });
+  assert.equal(parseUncorroboratedList('{').problems.length, 1);
+  assert.match(parseUncorroboratedList('{}').problems[0], /must be a JSON array/);
+  assert.match(parseUncorroboratedList('[{"skill": "a", "prompt": "x"}]').problems[0], /owner/);
+  const dup = parseUncorroboratedList(
+    JSON.stringify([U('a', 'Charged twice', 'b'), U('a', 'charged twice!', 'b')])
+  );
+  assert.equal(dup.entries.length, 1);
+  assert.match(dup.problems[0], /listed twice/);
+});
+
+test('the repository list is exactly the current uncorroborated set', () => {
+  // Checked directly as well as through the run: the run being green is what
+  // CI sees, this is what makes a drift between the two impossible to miss.
+  const dir = path.join(__dirname, '..', 'evals', 'cases');
+  const cases = {};
+  for (const f of fs.readdirSync(dir)) {
+    cases[f.replace(/\.json$/, '')] = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+  }
+  const listed = parseUncorroboratedList(
+    fs.readFileSync(path.join(__dirname, '..', 'evals', 'uncorroborated.json'), 'utf8')
+  );
+  assert.deepEqual(listed.problems, []);
+  assert.deepEqual(compareUncorroborated(findUncorroborated(cases), listed.entries), []);
+});
+
+test('the uncorroborated check is wired into the validator run', () => {
+  // Reword a listed negative: it becomes a new unlisted trigger, and its old
+  // entry becomes stale. Both have to surface, or one half is not called.
+  const run = runValidatorOn((c) => {
+    const t = c.trigger.negative.find((n) => n.owner === 'idempotency-and-exactly-once');
+    t.prompt = 'A retry in the cache warmer charged a customer twice';
+  });
+  assert.match(run, /A retry in the cache warmer charged a customer twice.*not listed in evals\/uncorroborated\.json/);
+  assert.match(run, /stale/);
+});
+
+test('a broken list file is reported by the run, not read as empty', () => {
+  // A duplicated entry leaves the list complete, so the only error is the one
+  // about the file itself. If the run dropped list problems, it would pass.
+  const { spawnSync } = require('node:child_process');
+  const repo = path.resolve(__dirname, '..');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dss-uncorroborated-'));
+  try {
+    for (const entry of ['scripts', 'skills', 'evals', '.claude-plugin', 'README.md', 'CHANGELOG.md']) {
+      fs.cpSync(path.join(repo, entry), path.join(dir, entry), { recursive: true });
+    }
+    const listFile = path.join(dir, 'evals', 'uncorroborated.json');
+    const list = JSON.parse(fs.readFileSync(listFile, 'utf8'));
+    fs.writeFileSync(listFile, JSON.stringify([...list, list[0]], null, 2));
+    const run = spawnSync(process.execPath, [path.join(dir, 'scripts', 'validate-skills.js')], {
+      encoding: 'utf8',
+    });
+    assert.equal(run.status, 1, run.stdout + run.stderr);
+    assert.match(run.stderr, /uncorroborated\.json: entry \d+ .* is listed twice/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the validator summary reports how many uncorroborated triggers are listed', () => {
+  const run = runValidatorOn(() => {});
+  assert.match(run, /\d+ listed uncorroborated negative trigger\(s\)/);
+});
 
 // -- roster integrity -------------------------------------------------------
 //

@@ -1,0 +1,112 @@
+[
+  {
+    "skill": "api-compatibility-and-versioning",
+    "prompt": "How stale can this cached permission check be?",
+    "owner": "caching-and-staleness"
+  },
+  {
+    "skill": "api-compatibility-and-versioning",
+    "prompt": "Our nightly job charges some customers twice when it retries",
+    "owner": "idempotency-and-exactly-once"
+  },
+  {
+    "skill": "api-compatibility-and-versioning",
+    "prompt": "A slow downstream dependency is taking our whole service down",
+    "owner": "resilience-patterns"
+  },
+  {
+    "skill": "caching-and-staleness",
+    "prompt": "How do we make sure a payment retry doesn't charge the customer twice?",
+    "owner": "idempotency-and-exactly-once"
+  },
+  {
+    "skill": "clock-and-time-correctness",
+    "prompt": "What TTL should we use for the product price cache?",
+    "owner": "caching-and-staleness"
+  },
+  {
+    "skill": "clock-and-time-correctness",
+    "prompt": "How do we stop a payment retry from charging the customer twice?",
+    "owner": "idempotency-and-exactly-once"
+  },
+  {
+    "skill": "clock-and-time-correctness",
+    "prompt": "Our consumer acks before processing and we lose messages on a crash",
+    "owner": "queue-semantics-and-replay"
+  },
+  {
+    "skill": "data-migration-and-backfill",
+    "prompt": "What TTL should we put on the product price lookup?",
+    "owner": "caching-and-staleness"
+  },
+  {
+    "skill": "data-migration-and-backfill",
+    "prompt": "Design the sharding key for a new events table",
+    "owner": "distributed-data-consistency"
+  },
+  {
+    "skill": "data-migration-and-backfill",
+    "prompt": "Our nightly job charges some customers twice when it retries",
+    "owner": "idempotency-and-exactly-once"
+  },
+  {
+    "skill": "failure-mode-analysis",
+    "prompt": "Our checkout is charging some customers twice, fix it",
+    "owner": "idempotency-and-exactly-once"
+  },
+  {
+    "skill": "feature-flags-and-rollout-safety",
+    "prompt": "What should our API deprecation window be for a breaking field change?",
+    "owner": "api-compatibility-and-versioning"
+  },
+  {
+    "skill": "feature-flags-and-rollout-safety",
+    "prompt": "How do we roll out a schema change to a 400M row table without downtime?",
+    "owner": "data-migration-and-backfill"
+  },
+  {
+    "skill": "feature-flags-and-rollout-safety",
+    "prompt": "Our saga leaves orders half-created when step three fails",
+    "owner": "distributed-data-consistency"
+  },
+  {
+    "skill": "multi-region-and-replication-lag",
+    "prompt": "What TTL should we use for the product price cache, and how do we stop a stampede when it expires?",
+    "owner": "caching-and-staleness"
+  },
+  {
+    "skill": "multi-region-and-replication-lag",
+    "prompt": "Should this transaction use repeatable read or serializable?",
+    "owner": "distributed-data-consistency"
+  },
+  {
+    "skill": "multi-region-and-replication-lag",
+    "prompt": "How do we make sure a payment retry doesn't charge the customer twice?",
+    "owner": "idempotency-and-exactly-once"
+  },
+  {
+    "skill": "observability-for-correctness",
+    "prompt": "How do we stop a retry from charging the customer twice?",
+    "owner": "idempotency-and-exactly-once"
+  },
+  {
+    "skill": "observability-for-correctness",
+    "prompt": "Should we fail open or fail closed when the rate limiter's Redis is unreachable?",
+    "owner": "rate-limiting-and-quota-correctness"
+  },
+  {
+    "skill": "partial-failure-in-batch-operations",
+    "prompt": "Backfill this column across 40 million rows without locking the table",
+    "owner": "data-migration-and-backfill"
+  },
+  {
+    "skill": "partial-failure-in-batch-operations",
+    "prompt": "Where should we ack a Kafka message — before or after the side effect?",
+    "owner": "queue-semantics-and-replay"
+  },
+  {
+    "skill": "partial-failure-in-batch-operations",
+    "prompt": "Add retries with exponential backoff and jitter to this HTTP client",
+    "owner": "resilience-patterns"
+  }
+]

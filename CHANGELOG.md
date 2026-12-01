@@ -9,6 +9,18 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Negative triggers whose owner never claims the prompt are now tracked**
+  ([#43]). A negative trigger naming an in-pack owner says "this prompt belongs
+  to that skill", and the owner's own case can confirm it by carrying the
+  prompt as a positive. 22 of the 47 in-pack claims do not. They are not
+  errors: most are the same question in a different wording, and matching them
+  exactly would pad the owners with paraphrases or flatten every skill's
+  negatives into one phrasing. They are listed in `evals/uncorroborated.json`
+  instead. A new one fails the run until it is either corroborated or added to
+  the list, and an entry that stops being true fails it until it is removed,
+  so the count can only go down without someone deciding otherwise. The
+  summary line prints it.
+
 - **Skill: `agent-tool-call-safety`** ([#16]). An agent is a retry loop with
   no memory guarantee. It re-issues a tool call after a timeout, after its
   context is compacted or its run resumed on another worker, and when parallel
@@ -308,3 +320,4 @@ zero warnings.
 [#15]: https://github.com/abhisheksharma2411/distributed-systems-skills/issues/15
 [#22]: https://github.com/abhisheksharma2411/distributed-systems-skills/pull/22
 [#23]: https://github.com/abhisheksharma2411/distributed-systems-skills/pull/23
+[#43]: https://github.com/abhisheksharma2411/distributed-systems-skills/issues/43
