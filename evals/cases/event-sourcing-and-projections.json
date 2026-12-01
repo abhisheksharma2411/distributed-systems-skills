@@ -1,0 +1,52 @@
+{
+  "skill_name": "event-sourcing-and-projections",
+  "trigger": {
+    "positive": [
+      {"prompt": "Our read model shows a different balance than replaying the event stream gives", "top_k": 3},
+      {"prompt": "How do we rebuild a projection from the event store without taking the read side down?", "top_k": 3},
+      {"prompt": "Two commands appended to the same aggregate stream at once and both succeeded", "top_k": 3},
+      {"prompt": "We renamed a field on an event type and the old stored events no longer load", "top_k": 3},
+      {"prompt": "Our projector skipped some events even though they are in the events table", "top_k": 3}
+    ],
+    "negative": [
+      {"prompt": "This handler saves to the database and then publishes an event, is that safe?", "owner": "distributed-data-consistency"},
+      {"prompt": "Messages are being processed twice after every deploy", "owner": "queue-semantics-and-replay"},
+      {"prompt": "We need to roll out a schema change without downtime", "owner": "data-migration-and-backfill"},
+      {"prompt": "Customers are reporting they got charged twice for one order", "owner": "idempotency-and-exactly-once"}
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review the loyalty points write side and projector against the incident notes. Explain each of the six open incidents and what to change.",
+      "expected_output": "Maps the post-deploy inflation to the checkpoint committed apart from additive writes, the negative balances to an append with no expected version, the Sunday rebuild to in-place truncation plus an email inside the projection, the missing earns to a BIGSERIAL global position read past uncommitted gaps, the changed history to apply reading the current earn rate, and the stale redeem check to snapshots with no fold version",
+      "files": ["event-sourcing-and-projections"],
+      "expectations": [
+        "Identifies that `run_forever` updates `member_balances` and `projection_checkpoints` in separate commits, with the checkpoint written once per batch of 500, so a restart re-applies the batch",
+        "Connects that to the additive `points + EXCLUDED.points` and `points - %s` updates, which double-count on re-apply, and to incident 1's members active just before the restart",
+        "Proposes committing each batch and its checkpoint in one transaction, or a per-row last-applied version guard",
+        "Identifies that `append` recomputes the next version from `MAX(version)` at append time, so `redeem`'s balance check was made against a version that may already be stale, and connects it to incident 2",
+        "Notes that a unique index on (stream_id, version) would not fix it, and proposes passing the loaded version as the expected version and reloading on conflict",
+        "Identifies `global_position BIGSERIAL` with `WHERE global_position > checkpoint` as skipping events whose insert committed after a higher position, and connects it to incident 4 under Black Friday concurrency",
+        "Identifies `send_email` inside the projection's `PointsRedeemed` branch as re-sent by every rebuild, and proposes moving it to a separate subscriber keyed on the event id",
+        "Identifies `rebuild()` truncating the live table as the 25 minutes of zero or partial balances, and proposes building a new table beside it and switching reads",
+        "Identifies `settings.EARN_RATE` read inside both `apply` and the projection as making the fold depend on current config, so the rebuild recomputed pre-March earns at the new rate (incident 5)",
+        "Proposes that `PointsEarned` carry the points earned, with an upcaster supplying the old rate for events written before 14 March, rather than updating stored events",
+        "Identifies snapshots with no fold or code version as the cause of incident 6, since snapshots written under the old rate disagree with the rebuilt projection",
+        "Requires tests that fail when each fix is removed, including a projector killed between write and checkpoint, two concurrent redeems, and an out-of-order commit"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Our old PointsEarned events were folded with the earn rate in force today instead of the one when they happened. Can we fix it by running an UPDATE on the events table so each old event carries the points it actually earned?",
+      "expected_output": "Rejects rewriting stored events and proposes a versioned event with an upcaster, a correcting event where balances must change, a deterministic fold, and a rebuild beside the live read model",
+      "expectations": [
+        "Rejects updating stored events, because consumers and rebuilds that already read the old values would disagree with later ones and the audit trail is lost",
+        "Proposes a new version of the event that records the points earned, with an upcaster that derives them for old events from the rate in force at the time they were written",
+        "Says the fold must not read current config, so a rebuild cannot change history again",
+        "Proposes rebuilding the read model beside the live one and comparing before switching",
+        "Mentions that snapshots built with the old fold must be invalidated"
+      ]
+    }
+  ]
+}
