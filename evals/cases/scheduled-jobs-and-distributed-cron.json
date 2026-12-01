@@ -1,0 +1,54 @@
+{
+  "skill_name": "scheduled-jobs-and-distributed-cron",
+  "trigger": {
+    "positive": [
+      {"prompt": "Our nightly payout job paid some merchants twice after someone re-ran it by hand", "top_k": 3},
+      {"prompt": "Add an hourly Kubernetes CronJob that imports the processor's settlement records", "top_k": 3},
+      {"prompt": "Merchants get three copies of the daily statement email since we scaled the API to three replicas", "top_k": 3},
+      {"prompt": "What should happen to the scheduled runs we missed while the cluster was down?", "top_k": 3},
+      {"prompt": "Our hourly job sometimes takes longer than an hour, is that a problem?", "top_k": 3}
+    ],
+    "negative": [
+      {"prompt": "Add a lock so this nightly job can't run on two replicas at once", "owner": "distributed-locking-and-leases"},
+      {"prompt": "A nightly job ran twice in March and not at all in October. What did we get wrong?", "owner": "clock-and-time-correctness"},
+      {"prompt": "Write a backfill to populate the new fee_cents column on our settlements table", "owner": "data-migration-and-backfill"},
+      {"prompt": "What should we alert on for our outbox and our nightly reconciliation job?", "owner": "observability-for-correctness"}
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review cronjobs.yaml, nightly_payouts.py, settlement_sync.py and statements.py against the incident notes. Explain each of the six incidents and what to change.",
+      "expected_output": "Maps the double transfers to a non-resumable run restarted from the top by restartPolicy OnFailure with a uuid reference per attempt, Monday-never-Tuesday-twice to the period computed from date.today() plus a lock that does not record completed periods, the missing page to a success-only history row with no absence alarm, the missing and duplicated settlements to a now()-based window and a late start, the month-end double import to the default Allow concurrency policy, and the repeated statements to an in-process scheduler on every gunicorn worker of every replica",
+      "files": ["scheduled-jobs-and-distributed-cron"],
+      "expectations": [
+        "Identifies that `nightly-payouts` uses `restartPolicy: OnFailure` with `backoffLimit: 6`, so a 503 from `bank.send_transfer` restarts the whole run from the first merchant, and connects it to incident 1's early merchant ids",
+        "Identifies that the transfer reference is built with `uuid.uuid4()` per attempt, so the bank sees each retry as a new transfer, and proposes a reference derived from the job, period and merchant",
+        "Proposes per-item records (merchant and day) claimed before the transfer, so a restarted run skips merchants already paid",
+        "Identifies that `day = date.today() - timedelta(days=1)` makes the Wednesday 09:15 manual run process Tuesday instead of the missed Monday, so Monday is never paid and Tuesday is paid twice (incident 2)",
+        "Explains that the Redis lock was released when the 02:00 run finished, so it could not stop the later manual run, and proposes a run table keyed on job and period, claimed before any work",
+        "Proposes that the manual re-run take the period as an argument, or continue from the last completed period, rather than compute it from the clock",
+        "Notes that `startingDeadlineSeconds: 300` let the missed 02:00 start be skipped with no error",
+        "Identifies that `job_history` is written only on success and nothing alarms on its absence (incident 3), and proposes a start-and-finish run record plus an alarm on no completed run for the expected period by a deadline",
+        "Identifies that `settlement_sync` computes its window from `datetime.now()`, so a pod that starts late leaves a gap before its window and overlaps the next one (incident 4), and proposes half-open windows continued from the last stored window end, with a margin for late records",
+        "Notes that `settlements` inserts have no uniqueness on `processor_id`, so overlapping windows insert duplicates",
+        "Identifies that `settlement-sync` has no `concurrencyPolicy`, so the default `Allow` let the 74-minute month-end run overlap the next hour's run (incident 5), and proposes `Forbid` or claimed, disjoint periods",
+        "Identifies that `statements.py` starts a `BackgroundScheduler` in every gunicorn worker of every API replica, so 3 replicas with 4 workers send 3 to 12 emails (incident 6), and proposes moving it to a single scheduled job keyed on the statement day",
+        "Requires tests that fail when each fix is removed, including two starts for one period, a run killed halfway and restarted, a late start, and a sequential re-run of a completed period"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We need a job that, once a day, sends each landlord the rent collected for them the previous day. It will run on our Kubernetes cluster. How should we build it so it can't pay twice or skip a day?",
+      "expected_output": "A design with an explicit period per run claimed in a run table, the period passed in or continued from the last completed one, per-landlord items keyed on the period with a deterministic transfer reference, resumable chunks, a stated overlap and misfire policy with catch-up oldest first, an absence alarm, and a manual re-run that names its period",
+      "expectations": [
+        "Makes the day being paid an explicit period, claimed in a table with a unique key on job and period before any work",
+        "Derives the period from the schedule or from the last completed period, not from `date.today()` at run time",
+        "Keys each landlord's transfer on the period and landlord, with a deterministic reference, so a restart does not send a second transfer",
+        "Sets `concurrencyPolicy: Forbid` or explains why overlap is safe, and says missed days are caught up one at a time, oldest first",
+        "Alarms on the absence of a completed run for the expected day by a deadline, not only on failures",
+        "Gives the manual re-run a required period argument that goes through the same claim"
+      ]
+    }
+  ]
+}

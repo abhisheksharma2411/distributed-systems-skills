@@ -31,6 +31,7 @@ Most agent skill packs cover the development lifecycle — testing, review, refa
 | [`queue-semantics-and-replay`](skills/queue-semantics-and-replay/SKILL.md) | Delivery guarantees, ack placement, ordering, poison messages, DLQ replay safety | ✅ Ready |
 | [`partial-failure-in-batch-operations`](skills/partial-failure-in-batch-operations/SKILL.md) | Per-item outcomes under a success status, keying the item not the batch, retrying the remainder, reporting and releasing together | ✅ Ready |
 | [`webhook-delivery-and-consumption`](skills/webhook-delivery-and-consumption/SKILL.md) | Signatures over the raw body and a replay window, store-then-ack, dedup on the event id, out-of-order events, backfill after downtime, and a sender that isolates slow subscribers and keeps one id per event | ✅ Ready |
+| [`scheduled-jobs-and-distributed-cron`](skills/scheduled-jobs-and-distributed-cron/SKILL.md) | Every place a schedule fires, a claimed record per period, periods from the schedule rather than `now()`, resumable runs, overlap and misfire policy, missing-run alarms, safe manual re-runs | ✅ Ready |
 | [`rate-limiting-and-quota-correctness`](skills/rate-limiting-and-quota-correctness/SKILL.md) | Shared counters, algorithm choice, fail-open vs fail-closed, quota vs throughput | ✅ Ready |
 | [`clock-and-time-correctness`](skills/clock-and-time-correctness/SKILL.md) | Which clock a timestamp came from, skew-proof lease expiry, monotonic durations, daylight-saving arithmetic | ✅ Ready |
 

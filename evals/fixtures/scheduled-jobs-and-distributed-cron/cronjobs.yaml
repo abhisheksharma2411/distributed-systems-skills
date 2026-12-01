@@ -1,0 +1,35 @@
+# Both jobs run in the payments namespace. Times are UTC.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nightly-payouts
+spec:
+  schedule: "0 2 * * *"
+  startingDeadlineSeconds: 300
+  jobTemplate:
+    spec:
+      backoffLimit: 6
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: payouts
+              image: registry.internal/payments:latest
+              command: ["python", "-m", "payments.nightly_payouts"]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: settlement-sync
+spec:
+  schedule: "0 * * * *"
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: sync
+              image: registry.internal/payments:latest
+              command: ["python", "-m", "payments.settlement_sync"]

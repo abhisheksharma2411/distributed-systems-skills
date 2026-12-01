@@ -9,6 +9,24 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `scheduled-jobs-and-distributed-cron`** ([#16]). On a fleet, the
+  question a scheduled job needs answered is not "is it 02:00?" but "has the
+  work for this period been done?", and a lock only answers "is anyone
+  running it right now?". So a manual re-run the next morning, a retry after
+  a crash, or a run that starts after the first released the lock does the
+  work again. The skill names the period, claims it in a run table, derives
+  it from the schedule or the last completed period instead of `now()`,
+  makes runs resumable per item, sets overlap and misfire policy on purpose,
+  and alarms on a run that never happened.
+
+  The fixture is a payments team's two Kubernetes CronJobs and an in-process
+  scheduler, with six incidents: double transfers after a retried run, one
+  day never paid and the next paid twice after a manual re-run, a missed run
+  nobody was paged for, gaps and duplicates from a `now()`-based window, a
+  month-end overlap under the default `Allow` policy, and a statement email
+  sent once per gunicorn worker. `distributed-locking-and-leases` gains a
+  NOT-for line pointing here.
+
 - **Skill: `webhook-delivery-and-consumption`** ([#16]). A webhook is a queue
   message from a system you do not run, over a public URL, with a few seconds
   to answer. Its defects pass every test that posts one well-formed payload.
