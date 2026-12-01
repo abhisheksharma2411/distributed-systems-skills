@@ -9,6 +9,24 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `webhook-delivery-and-consumption`** ([#16]). A webhook is a queue
+  message from a system you do not run, over a public URL, with a few seconds
+  to answer. Its defects pass every test that posts one well-formed payload.
+  A signature checked over re-serialized JSON fails only for some payloads,
+  and the usual fix is to accept them anyway. Work done inside the request
+  times out at peak, and enough timeouts get the endpoint disabled. Keyed on
+  the object id, a second partial refund is dropped as a duplicate. A late
+  `payment.succeeded` written straight to the row moves a refunded order back
+  to paid. Events sent while the endpoint was down are gone unless something
+  lists them from the provider. On the sending side, one shared queue lets
+  one slow subscriber delay everyone, and an id minted per attempt makes
+  every retry look new.
+
+  The fixture is a payments platform's PayCo receiver and merchant sender
+  with seven incidents, each caused by one of those. The claim itself stays
+  with `idempotency-and-exactly-once`, which gains a NOT-for line pointing
+  here.
+
 - **Skill: `event-sourcing-and-projections`** ([#16]). An event-sourced system
   rests on one property: the events can be folded again from the start and
   give the same answer. Most of its defects break that property without

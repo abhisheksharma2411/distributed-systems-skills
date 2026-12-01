@@ -1,0 +1,54 @@
+{
+  "skill_name": "webhook-delivery-and-consumption",
+  "trigger": {
+    "positive": [
+      {"prompt": "Write an endpoint that receives our payment provider's webhooks", "top_k": 3},
+      {"prompt": "Our webhook signature check fails for some events but not others", "top_k": 3},
+      {"prompt": "The provider disabled our webhook endpoint after it kept timing out, how do we recover the events we missed?", "top_k": 3},
+      {"prompt": "A refund webhook arrived before the payment succeeded webhook and the order is marked paid again", "top_k": 3},
+      {"prompt": "We send webhooks to merchants and one slow merchant endpoint is delaying everyone else's", "top_k": 3}
+    ],
+    "negative": [
+      {"prompt": "Review this webhook handler that issues refunds", "owner": "idempotency-and-exactly-once"},
+      {"prompt": "Our consumer gets the webhook before the row exists in its local database", "owner": "multi-region-and-replication-lag"},
+      {"prompt": "Where should we ack — before or after the side effect?", "owner": "queue-semantics-and-replay"},
+      {"prompt": "Should we put a circuit breaker in front of this provider?", "owner": "resilience-patterns"}
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review receiver.py and sender.py against the incident notes. Explain each of the seven open incidents and what to change.",
+      "expected_output": "Maps the signature mismatches to verifying over re-serialized JSON and the warning-only branch, the disabled endpoint to API, ledger and SMTP calls inside the request with no backfill afterwards, the missing second refunds to deduplicating on type plus object id, refunded orders showing paid to writing the payload status with no order check, lost settlements to the processed mark committed before the work, the delayed merchant webhooks to one shared queue with a 30-second timeout and inline sleeps, and the double-shipping to a new event id per attempt",
+      "files": ["webhook-delivery-and-consumption"],
+      "expectations": [
+        "Identifies that `payco_webhook` verifies the signature over `json.dumps(request.get_json(), ...)` rather than the raw request body, so payloads whose bytes differ after re-serialization (accented names) fail, and connects it to incident 1",
+        "Identifies that the INC-2291 change logs a mismatch and continues, so unsigned or forged requests are processed, and says a failed check must be rejected",
+        "Notes the missing timestamp tolerance check on `t=` and the non-constant-time `==` comparison",
+        "Identifies that `payco.payments.retrieve`, `post_settlement` and `send_receipt` run inside the request, which pushes responses past PayCo's 10-second timeout at peak and led to the endpoint being disabled (incident 2)",
+        "Proposes storing the verified raw event durably and returning 2xx, then processing from that inbox in a worker",
+        "Proposes a backfill that lists PayCo events since the last processed one and feeds them through the same dedup path, to recover the ~1,900 payments in incident 2, plus an alarm on time since the last received event",
+        "Identifies that the dedup key `type:object_id` treats the second `charge.refunded` for the same charge as a duplicate (incident 3), and proposes keying on PayCo's event id",
+        "Identifies that the `UPDATE orders SET status = %s` writes the payload's status with no version, timestamp or transition check, so a late `payment.succeeded` overwrites `refunded` (incident 4), and proposes fetching current state, comparing a provider version or timestamp, or refusing backward transitions",
+        "Identifies that the `processed_webhooks` insert commits before the ledger work, so a restart between them leaves an event marked processed that was never applied (incident 5), and proposes committing the mark with the effect",
+        "Identifies that one worker drains one shared queue with a 30-second timeout and `time.sleep` backoff inline, so one hanging merchant delays every merchant (incident 6), and proposes per-endpoint queues or concurrency limits and a short timeout",
+        "Identifies that `deliver` mints a new `uuid4` event id on every attempt, so merchants deduplicating on `id` see each retry as new (incident 7), and proposes one id fixed when the event is created",
+        "Identifies that after five attempts the event is only logged and dropped, explaining the merchants who never received updates, and proposes a dead-letter store with redelivery and a timestamp in the signed content",
+        "Requires tests that fail when each fix is removed, including a non-ASCII signed payload, out-of-order delivery, two partial refunds, and a hanging subscriber"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We're adding outbound webhooks so customers get notified when an invoice is paid. Design the delivery side.",
+      "expected_output": "A design with a stable event id per event, a signed timestamp, per-subscriber isolation, short timeouts, backoff with jitter over a stated window, a dead-letter store with notification and redelivery, and an events list endpoint for subscribers to backfill",
+      "expectations": [
+        "Assigns the event id when the event is created and sends the same id on every delivery attempt so subscribers can deduplicate",
+        "Signs a timestamp together with the body and documents the verification scheme, or adopts the Standard Webhooks headers",
+        "Isolates subscribers with per-endpoint queues or concurrency limits so one slow endpoint cannot delay others, with a timeout of a few seconds",
+        "Retries with backoff and jitter over a stated window, then moves the event to a dead-letter store and notifies the subscriber rather than dropping it",
+        "Offers an events list endpoint paged by time so subscribers can recover from their own outages",
+        "Tells subscribers not to rely on delivery order"
+      ]
+    }
+  ]
+}
