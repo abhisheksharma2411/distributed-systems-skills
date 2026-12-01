@@ -421,6 +421,107 @@ function findTriggerConflicts(cases) {
   return found;
 }
 
+// A negative trigger naming an in-pack owner is a claim the owner's own case
+// can confirm: the owner carries the prompt as a positive trigger. When it does
+// not, the claim is unverified (#43). That is allowed, deliberately. Requiring
+// an exact match would either bloat the owner's positives with paraphrases of
+// one question, or flatten every skill's negatives into one blessed wording and
+// throw away the spread of phrasings, which is a small routing corpus in itself.
+// So they are listed in UNCORROBORATED_FILE instead. A new one has to be added
+// there by hand, which makes it a reviewed decision rather than an accident, and
+// an entry that stops being true has to be removed, so the list only shrinks
+// honestly.
+const UNCORROBORATED_FILE = path.join(ROOT, 'evals', 'uncorroborated.json');
+
+const uncorroboratedKey = (u) =>
+  [u.skill, u.owner, normalizePrompt(u.prompt)].join('\u0000');
+
+/** Negative triggers whose in-pack owner does not carry the prompt as a positive. */
+function findUncorroborated(cases) {
+  const found = [];
+  for (const skill of Object.keys(cases)) {
+    const trigger = cases[skill].trigger || {};
+    for (const t of Array.isArray(trigger.negative) ? trigger.negative : []) {
+      if (!t || typeof t.prompt !== 'string' || typeof t.owner !== 'string') continue;
+      // An owner outside the pack has no case here to ask.
+      const owner = cases[t.owner];
+      if (!owner) continue;
+      const positives = (owner.trigger && Array.isArray(owner.trigger.positive))
+        ? owner.trigger.positive
+        : [];
+      const wanted = normalizePrompt(t.prompt);
+      if (positives.some((q) => q && typeof q.prompt === 'string' && normalizePrompt(q.prompt) === wanted)) {
+        continue;
+      }
+      found.push({ skill, prompt: t.prompt, owner: t.owner });
+    }
+  }
+  const order = (u) => [u.skill, u.owner, normalizePrompt(u.prompt)].join('\u0000');
+  return found.sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0));
+}
+
+/** Parse the list file. A broken list is reported, never read as empty. */
+function parseUncorroboratedList(text) {
+  const problems = [];
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    return { entries: [], problems: [`does not parse as JSON: ${e.message}`] };
+  }
+  if (!Array.isArray(data)) {
+    return { entries: [], problems: ['must be a JSON array of {skill, prompt, owner}'] };
+  }
+  const entries = [];
+  const seen = new Set();
+  data.forEach((u, i) => {
+    const missing = ['skill', 'prompt', 'owner'].filter(
+      (k) => !u || typeof u[k] !== 'string' || u[k].trim() === ''
+    );
+    if (missing.length) {
+      problems.push(`entry ${i} is missing ${missing.join(', ')}`);
+      return;
+    }
+    const key = uncorroboratedKey(u);
+    if (seen.has(key)) {
+      problems.push(`entry ${i} ("${u.prompt}" in ${u.skill}) is listed twice`);
+      return;
+    }
+    seen.add(key);
+    entries.push({ skill: u.skill, prompt: u.prompt, owner: u.owner });
+  });
+  return { entries, problems };
+}
+
+/** What differs between the uncorroborated triggers found and the ones listed. */
+function compareUncorroborated(found, listed) {
+  const findings = [];
+  const listedKeys = new Set(listed.map(uncorroboratedKey));
+  const foundKeys = new Set(found.map(uncorroboratedKey));
+  for (const u of found) {
+    if (listedKeys.has(uncorroboratedKey(u))) continue;
+    findings.push({
+      skill: u.skill,
+      message:
+        'negative trigger "' + u.prompt + '" names `' + u.owner + '`, which does not ' +
+        'carry it as a positive trigger, and it is not listed in evals/uncorroborated.json. ' +
+        'Either make it a positive trigger of `' + u.owner + '`, or add it to the list ' +
+        'so the unverified claim is a decision someone reviewed.',
+    });
+  }
+  for (const u of listed) {
+    if (foundKeys.has(uncorroboratedKey(u))) continue;
+    findings.push({
+      skill: u.skill,
+      message:
+        'evals/uncorroborated.json lists "' + u.prompt + '" (owner `' + u.owner + '`), ' +
+        'which is stale: the owner now carries it, or the trigger was reworded or ' +
+        'removed. Remove the entry so the list records only real gaps.',
+    });
+  }
+  return findings;
+}
+
 function checkSkill(name, existing, planned) {
   const file = rel(path.join(SKILLS_DIR, name, 'SKILL.md'));
   const abs = path.join(SKILLS_DIR, name, 'SKILL.md');
@@ -775,6 +876,13 @@ function main() {
   for (const f of findTriggerConflicts(cases)) {
     error(rel(path.join(CASES_DIR, f.skill + '.json')), f.message);
   }
+  const list = fs.existsSync(UNCORROBORATED_FILE)
+    ? parseUncorroboratedList(fs.readFileSync(UNCORROBORATED_FILE, 'utf8'))
+    : { entries: [], problems: [] };
+  for (const problem of list.problems) error(rel(UNCORROBORATED_FILE), problem);
+  for (const f of compareUncorroborated(findUncorroborated(cases), list.entries)) {
+    error(rel(path.join(CASES_DIR, f.skill + '.json')), f.message);
+  }
   checkOrphans(skills);
   for (const message of checkRoster(skills, rosterEntries())) {
     error(rel(README), message);
@@ -786,7 +894,9 @@ function main() {
   for (const e of errors) console.error(`ERROR ${e}`);
   for (const w of warnings) console.error(`WARN  ${w}`);
 
-  const summary = `${skills.length} skill(s) checked: ${errors.length} error(s), ${warnings.length} warning(s)`;
+  const summary =
+    `${skills.length} skill(s) checked: ${errors.length} error(s), ${warnings.length} warning(s), ` +
+    `${list.entries.length} listed uncorroborated negative trigger(s)`;
   if (errors.length > 0 || (STRICT && warnings.length > 0)) {
     console.error(summary);
     process.exit(1);
@@ -814,6 +924,9 @@ if (require.main === module) {
     normalizePrompt,
     findDescriptionCollisions,
     findTriggerConflicts,
+    findUncorroborated,
+    compareUncorroborated,
+    parseUncorroboratedList,
     COLLISION_THRESHOLD,
     EXTERNAL_OWNERS,
     fixtureOwner,

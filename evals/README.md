@@ -93,6 +93,33 @@ The healthy shape is the opposite: skill B lists a prompt as negative with
 `owner: "alpha"`, and alpha lists it as a positive trigger. That agreement is
 what makes a routing regression detectable.
 
+### Owners that never claim the prompt
+
+A negative trigger naming an in-pack owner makes a claim the owner's own case
+can confirm: the owner should carry that prompt as a positive trigger. Many do
+not. They mostly phrase the same question differently ("charged twice" turns up
+in six wordings across fifteen cases), and that spread is worth keeping. It is
+a small routing corpus. Forcing an exact match would either pad the owner with
+paraphrases of one question or flatten every skill's negatives into one
+wording.
+
+So the validator does not require a match. It requires the gap to be written
+down. Every uncorroborated negative trigger is listed in
+[`uncorroborated.json`](uncorroborated.json) as `{skill, prompt, owner}`, and
+the run fails in both directions:
+
+- a negative trigger whose in-pack owner does not carry the prompt, and that is
+  not on the list. Make it a positive of the owner, or add it to the list so
+  the unverified claim shows up in review.
+- an entry that is no longer true, because the owner now carries the prompt or
+  the trigger was reworded or removed. Remove it. The list only shrinks
+  honestly.
+
+Prompts are compared on words alone, the same way as the conflict check.
+Owners outside the pack cannot be checked from here and are never listed. The
+summary line prints the current count, so the number moving is visible in
+every run. It was 22 of 47 in-pack owners when this was added (#43).
+
 ### Not yet enforced
 
 A minimum rank-1 rate needs an actual routing run, which needs a model, which is
