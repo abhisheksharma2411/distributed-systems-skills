@@ -44,6 +44,7 @@ Most agent skill packs cover the development lifecycle — testing, review, refa
 | [`api-compatibility-and-versioning`](skills/api-compatibility-and-versioning/SKILL.md) | Hyrum's Law, contract evolution, deprecation windows, breaking-change detection | ✅ Ready |
 | [`feature-flags-and-rollout-safety`](skills/feature-flags-and-rollout-safety/SKILL.md) | Deciding a flag once per unit of work, kill switches above experiments, reversible ramps, fail-safe lookups | ✅ Ready |
 | [`event-sourcing-and-projections`](skills/event-sourcing-and-projections/SKILL.md) | Expected-version appends, checkpoints committed with the read model, global-position gaps, side-effect-free rebuilds beside the live model, upcasting instead of rewriting events, versioned snapshots | ✅ Ready |
+| [`optimistic-concurrency-and-lost-updates`](skills/optimistic-concurrency-and-lost-updates/SKILL.md) | Finding read-modify-writes, atomic in-place updates, integer versions checked on write, conditional state transitions, partial saves, ETag and If-Match with 412 and 428, conflict retries that re-read | ✅ Ready |
 
 See [#16](../../issues/16) for the full roadmap, what is deliberately out of scope, and candidates still under consideration.
 

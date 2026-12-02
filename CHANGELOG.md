@@ -9,6 +9,25 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `optimistic-concurrency-and-lost-updates`** ([#16]). A lost update
+  needs two requests, one row, and code that reads, decides and writes in
+  three steps. Both writes succeed and the first one is gone, with nothing in
+  the logs. A transaction at the default isolation level does not stop it.
+  The skill finds the read-modify-writes (ORM load-change-save, JSON columns
+  merged in code, a status checked in an `if`, a full-resource `PUT`), moves
+  arithmetic into the write, makes the rest conditional on an integer version
+  every write path bumps, turns transitions into conditional updates, carries
+  the version through HTTP as a strong `ETag` with `If-Match`, `412` and
+  `428`, and retries a conflict from a fresh read rather than re-sending the
+  stale result.
+
+  The fixture is a Django storefront on MySQL with six incidents: missing
+  wallet top-ups, orders both cancelled and shipped, a support note that
+  reverted a cancellation through a full-row `save()`, an admin's price edit
+  lost to another admin's `PUT`, settings toggles flipping back, and stock
+  drift that a timestamp-based "optimistic lock" with a stale retry made
+  worse. `distributed-locking-and-leases` gains a NOT-for line pointing here.
+
 - **Skill: `scheduled-jobs-and-distributed-cron`** ([#16]). On a fleet, the
   question a scheduled job needs answered is not "is it 02:00?" but "has the
   work for this period been done?", and a lock only answers "is anyone
