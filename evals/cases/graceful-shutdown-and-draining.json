@@ -1,0 +1,52 @@
+{
+  "skill_name": "graceful-shutdown-and-draining",
+  "trigger": {
+    "positive": [
+      {"prompt": "Every time we deploy the API we get a burst of 502s from the load balancer", "top_k": 3},
+      {"prompt": "Our worker pods always sit in Terminating for exactly 30 seconds before they get killed", "top_k": 3},
+      {"prompt": "Add a SIGTERM handler to our SQS consumer so a rollout doesn't lose work", "top_k": 3},
+      {"prompt": "What should terminationGracePeriodSeconds and the preStop hook be for this service?", "top_k": 3},
+      {"prompt": "Events we emit in the last few seconds before a pod is replaced never arrive", "top_k": 3}
+    ],
+    "negative": [
+      {"prompt": "Where should we ack — before or after the side effect?", "owner": "queue-semantics-and-replay"},
+      {"prompt": "What timeout should we set for this downstream call?", "owner": "resilience-patterns"},
+      {"prompt": "We need to roll out a schema change without downtime", "owner": "data-migration-and-backfill"}
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review the Dockerfiles, gunicorn.conf.py, deployment.yaml and the payouts package against the incident notes. Explain each of the seven incidents and what to change.",
+      "expected_output": "Maps the deploy 502s to the listener closing on SIGTERM while the ALB still routes, with no preStop delay and a 300-second deregistration delay; the 30-second worker stops to a shell-form CMD and no SIGTERM handler; the 15-minute delays to prefetched messages held invisible by a 900-second visibility timeout; the duplicate transfers to kills between the transfer and the delete with no idempotency on the settlement; the missing audit events to a daemon-thread batcher never flushed; the cut-off payouts to a 60-second gunicorn graceful_timeout under a 30-second grace period; and the metric gaps to an atexit flush that does not run when the process is killed",
+      "files": ["graceful-shutdown-and-draining"],
+      "expectations": [
+        "Identifies that Kubernetes removes the pod from the endpoints and sends SIGTERM at the same time, so the ALB keeps routing to an API pod whose gunicorn has closed its listener, and proposes a preStop delay before the listener closes (incident 1)",
+        "Notes that the ALB deregistration delay of 300 seconds is far longer than the 30-second grace period, and proposes keeping it below the grace period",
+        "Identifies that `Dockerfile.worker` uses shell-form `CMD python -m payouts.worker`, and that the worker installs no SIGTERM handler, so the signal is never acted on and the pod is killed when the 30-second grace period ends (incident 2)",
+        "Proposes exec-form CMD (or an init such as tini) plus a handler that stops polling and finishes or abandons the current message",
+        "Identifies that the worker prefetches up to 10 messages with `VisibilityTimeout=900`, so messages received but not started stay invisible for 15 minutes after a kill (incident 3), and proposes resetting their visibility to 0 on shutdown",
+        "Identifies that a kill between `send_transfer` and `delete_message` redelivers a message whose transfer already happened (incident 4), and says graceful shutdown narrows but cannot close that window, so the transfer must be made idempotent on the settlement id",
+        "Identifies that the audit batcher runs in a daemon thread with a 5-second flush, so events buffered at the kill are lost (incident 5), and proposes flushing it as a step in the shutdown sequence",
+        "Identifies that gunicorn's `graceful_timeout = 60` is longer than the 30-second grace period, so payouts taking 40 to 45 seconds are cut off by SIGKILL (incident 6), and proposes a grace period larger than the preStop delay plus the longest request plus a margin, or moving the bank call off the request path",
+        "Notes that merchants retrying a cut-off payout can be paid twice unless the payout is deduplicated on its reference",
+        "Identifies that `metrics.flush` registered with `atexit` does not run when the process is killed, so the counts from the last seconds before each deploy are lost (incident 7)",
+        "Writes the grace-period arithmetic: terminationGracePeriodSeconds greater than preStop delay plus drain timeout plus flush time",
+        "Requires tests that fail when each fix is removed, including a SIGTERM during an in-flight request, a timed docker stop, and a rollout under load with zero 5xx"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We're moving a Go HTTP service and a Kafka consumer that sends emails onto Kubernetes. What do we need for deploys to be clean?",
+      "expected_output": "A shutdown sequence per process: the signal reaching the binary, a preStop delay before the listener closes, Server.Shutdown with a deadline inside the grace period, the consumer closing to leave the group after finishing or abandoning the current record without committing it, flushed producers and exporters, grace-period arithmetic in the manifest, and tests for each",
+      "expectations": [
+        "Ensures the binary receives SIGTERM: exec-form entrypoint and a signal handler (for example signal.NotifyContext)",
+        "Adds a preStop delay so the listener stays open while endpoint removal propagates to kube-proxy and the load balancer",
+        "Uses Server.Shutdown with a context deadline shorter than what remains of terminationGracePeriodSeconds",
+        "Has the consumer stop polling, finish or abandon the current record without committing an abandoned one, and close the consumer so the group rebalances immediately rather than after the session timeout",
+        "Keeps email sending idempotent on the record, because a kill after sending and before the commit redelivers it",
+        "Flushes producers and telemetry exporters before exit, and writes the grace-period arithmetic next to the manifest values"
+      ]
+    }
+  ]
+}

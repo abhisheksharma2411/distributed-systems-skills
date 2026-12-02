@@ -9,6 +9,24 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `graceful-shutdown-and-draining`** ([#16]). Every deploy, scale-in,
+  node drain and spot reclaim stops processes in the middle of something, and
+  what happens to that work is decided by defaults. The skill lists what a
+  process holds when the signal arrives, makes sure `SIGTERM` reaches it
+  (exec form, PID 1 ignoring unhandled signals, Python skipping `atexit` on an
+  unhandled `SIGTERM`), orders the shutdown so routing stops before the
+  listener closes, releases prefetched messages instead of holding them for a
+  visibility timeout, drains to a deadline, flushes buffers, and checks that
+  every timeout fits inside the grace period. It ends by assuming none of it
+  runs, because `SIGKILL` and a lost node give no notice.
+
+  The fixture is a payouts API and SQS worker on EKS behind an ALB, with seven
+  incidents: 502s at every deploy, worker pods that always take exactly 30
+  seconds to stop, settlements delayed 15 minutes, duplicate transfers, lost
+  audit events, long payouts cut off by a drain timeout longer than the grace
+  period, and metric gaps from an `atexit` flush. `queue-semantics-and-replay`
+  gains a NOT-for line pointing here.
+
 - **Skill: `optimistic-concurrency-and-lost-updates`** ([#16]). A lost update
   needs two requests, one row, and code that reads, decides and writes in
   three steps. Both writes succeed and the first one is gone, with nothing in

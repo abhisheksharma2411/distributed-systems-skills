@@ -26,6 +26,7 @@ The framing that makes the rest follow: you cannot have exactly-once delivery, s
 - The dedup mechanism itself — key derivation, atomic claims, the unknown state. See `idempotency-and-exactly-once`, which this skill depends on rather than duplicates. Ack-after-effect is only safe *because* that skill's machinery is in place
 - Deciding retry counts and backoff for an outbound call — see `resilience-patterns`; this skill covers the broker's redelivery, not your client's
 - Coordinating a singleton consumer or a leader — see `distributed-locking-and-leases`
+- The shutdown sequence on a deploy: getting the signal to the process, releasing prefetched messages, the grace-period budget — see `graceful-shutdown-and-draining`. This skill decides what an unacked message means
 - Broker capacity, partition counts, and throughput tuning — performance, not correctness
 
 ## Process
