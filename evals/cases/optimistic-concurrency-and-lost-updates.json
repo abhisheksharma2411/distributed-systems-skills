@@ -1,0 +1,53 @@
+{
+  "skill_name": "optimistic-concurrency-and-lost-updates",
+  "trigger": {
+    "positive": [
+      {"prompt": "Two admins edited the same product a few minutes apart and the first person's price change just disappeared", "top_k": 3},
+      {"prompt": "Wallet top-ups occasionally go missing when two of them arrive for the same customer at once", "top_k": 3},
+      {"prompt": "Add a version column so concurrent edits to an order can't overwrite each other", "top_k": 3},
+      {"prompt": "Should our PUT and PATCH endpoints require If-Match?", "top_k": 3},
+      {"prompt": "This Django view loads the object, changes one field and calls save(). Is that safe when two requests hit it at the same time?", "top_k": 3}
+    ],
+    "negative": [
+      {"prompt": "Add a lock so this nightly job can't run on two replicas at once", "owner": "distributed-locking-and-leases"},
+      {"prompt": "Two commands appended to the same aggregate stream at once and both succeeded", "owner": "event-sourcing-and-projections"},
+      {"prompt": "Customers are reporting they got charged twice for one order", "owner": "idempotency-and-exactly-once"},
+      {"prompt": "We moved order reads onto a read replica and now customers say the confirmation page can't find their order", "owner": "multi-region-and-replication-lag"}
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review models.py, wallet.py, orders.py, fulfilment_worker.py, products_api.py and inventory.py against the incident notes. Explain each of the six incidents and what to change.",
+      "expected_output": "Maps the missing top-ups to a load-add-save on the wallet balance, the cancelled-and-shipped orders to two status transitions each checked in code and written unconditionally, the reverted cancellations to a full-row save() from the note handler writing a stale status back, the lost price edits to a PUT with no If-Match and a weak, per-process ETag, the flipping toggles to a JSON column merged in code and written whole, and the stock drift to a version check on a whole-second updated_at, a retry that re-sends the stale computed value, and an unconditional fallback write",
+      "files": ["optimistic-concurrency-and-lost-updates"],
+      "expectations": [
+        "Identifies that `top_up` reads `balance_cents`, adds in Python and saves, so two concurrent top-ups both compute from the same balance and one is lost (incident 1), and proposes an atomic `F('balance_cents') + cents` update or equivalent SQL",
+        "Explains that `ATOMIC_REQUESTS` does not prevent this, because a plain SELECT followed by an UPDATE of a computed value still loses a concurrent write at InnoDB's default REPEATABLE READ",
+        "Identifies that `cancel` and `ship` each check `status == 'pending'` in code and then save, so both can succeed for one order (incident 2), and proposes conditional updates with the expected status in the WHERE clause, acting on the row count",
+        "Notes that the refund and the courier booking must only run for the transition that actually won",
+        "Identifies that `add_support_note` calls `save()` without `update_fields`, so Django writes every column, including the stale `status`, reverting the cancellation (incident 3), and proposes `update_fields=['note']` or a queryset update",
+        "Identifies that the `PUT` handler applies the full body with no precondition, so a form loaded before another admin's save overwrites it (incident 4), and proposes a version-based strong ETag with required If-Match, 412 on mismatch and 428 when missing",
+        "Notes that the weak ETag cannot be used with If-Match, and that `hash()` of a string differs between Python processes, so the ETag is not even stable across replicas",
+        "Identifies that `product_settings` merges the JSON in Python and writes the whole `settings` column, so two screens editing different keys lose each other's change (incident 5), and proposes a path update such as `JSON_SET` or a version check",
+        "Identifies that `adjust_stock` uses `updated_at` (MySQL DATETIME, whole seconds) as the version, so two writes within the same second both pass the check (incident 6)",
+        "Identifies that the retry loop re-sends `new_stock` computed from the first read instead of re-reading, and that the final unconditional UPDATE overwrites the concurrent change outright",
+        "Proposes `stock = stock + %s` as an atomic update for the stock adjustment, or an integer version incremented on every write if the computation must stay in code",
+        "Requires tests that fail when each fix is removed, including two writers forced to interleave between read and write"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We're adding a team-shared budget that several people can edit in our web app, plus an API that partner systems use to adjust the remaining amount. How do we keep concurrent changes from overwriting each other?",
+      "expected_output": "Atomic in-place updates with a guard in the WHERE clause for the partner adjustments, an integer version column checked on write for the human edits, ETag and If-Match on the API with 412 and 428, conflicts returned to people rather than auto-applied, machine retries that re-read, and an interleaving test",
+      "expectations": [
+        "Applies partner adjustments as a single atomic update relative to the current value, with the business rule (for example, not below zero) in the WHERE clause and the row count checked",
+        "Adds an integer version column that every write path increments, and makes edits conditional on the version that was read",
+        "Exposes the version as a strong ETag and requires If-Match on updates, returning 412 on a mismatch and 428 when the header is missing",
+        "Returns a conflict to a person whose edit was based on stale data instead of applying it on top of the newer state",
+        "Makes automatic retries start again from a fresh read, with a bounded number of attempts",
+        "Includes a test that forces two writers to interleave between their read and their write"
+      ]
+    }
+  ]
+}
