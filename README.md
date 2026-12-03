@@ -44,6 +44,7 @@ Most agent skill packs cover the development lifecycle — testing, review, refa
 | [`caching-and-staleness`](skills/caching-and-staleness/SKILL.md) | Staleness budgets, invalidation, stampede protection, what must never be cached | ✅ Ready |
 | [`api-compatibility-and-versioning`](skills/api-compatibility-and-versioning/SKILL.md) | Hyrum's Law, contract evolution, deprecation windows, breaking-change detection | ✅ Ready |
 | [`feature-flags-and-rollout-safety`](skills/feature-flags-and-rollout-safety/SKILL.md) | Deciding a flag once per unit of work, kill switches above experiments, reversible ramps, fail-safe lookups | ✅ Ready |
+| [`pagination-and-incremental-sync`](skills/pagination-and-incremental-sync/SKILL.md) | Keyset cursors on a unique order, high-water marks that trail the commit horizon, one clock and a version on every write path, deletes a poller can see, idempotent apply, reconciliation by key range, snapshot exports | ✅ Ready |
 | [`event-sourcing-and-projections`](skills/event-sourcing-and-projections/SKILL.md) | Expected-version appends, checkpoints committed with the read model, global-position gaps, side-effect-free rebuilds beside the live model, upcasting instead of rewriting events, versioned snapshots | ✅ Ready |
 | [`optimistic-concurrency-and-lost-updates`](skills/optimistic-concurrency-and-lost-updates/SKILL.md) | Finding read-modify-writes, atomic in-place updates, integer versions checked on write, conditional state transitions, partial saves, ETag and If-Match with 412 and 428, conflict retries that re-read | ✅ Ready |
 
