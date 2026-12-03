@@ -39,6 +39,7 @@ This skill covers those: the append, the projector, the rebuild, event evolution
 - Making the side effect an event triggers (an email, a charge) happen once — see `idempotency-and-exactly-once`. This skill moves the side effect out of the projection; that one makes it safe
 - A schema change on an ordinary table, including the read-model table itself — see `data-migration-and-backfill`
 - Ledger invariants for the balances an event stream records — see `money-movement-correctness`
+- The same late-commit gap on an ordinary table polled by `updated_at` or an id, and paging through a list that is being written — see `pagination-and-incremental-sync`
 
 ## Process
 

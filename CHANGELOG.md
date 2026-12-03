@@ -9,6 +9,26 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `pagination-and-incremental-sync`** ([#16]). Paging through a list
+  and polling for "what changed since last time" both read a table that other
+  requests are writing, and both have defaults that drop rows with no error:
+  `OFFSET` over shifting rows, an order with ties at the page boundary, a
+  high-water mark of `max(updated_at)` that passes rows stamped inside a
+  transaction that commits later, `updated_at` set in application code and
+  missed by bulk updates, hard deletes a poller cannot see, and a cursor saved
+  before its page is applied. The skill names the guarantee each reader needs,
+  pages with a keyset on a unique, immutable order, reads changes in commit
+  order or up to a horizon the database enforces, stamps every write path
+  with one clock and a version, applies by version, makes deletes visible,
+  reconciles by key range, and reads exports from one snapshot.
+
+  The fixture is an orders service on MySQL with eight incidents: paid orders
+  missing from the warehouse after slow checkouts, expired orders still
+  pending, erased customers still copied, flash-sale gaps, a block of orders
+  lost after a failed load, duplicates in a paged list, statements that do
+  not match the ledger, and a partner import with duplicates and gaps.
+  `event-sourcing-and-projections` gains a NOT-for line pointing here.
+
 - **Skill: `graceful-shutdown-and-draining`** ([#16]). Every deploy, scale-in,
   node drain and spot reclaim stops processes in the middle of something, and
   what happens to that work is decided by defaults. The skill lists what a

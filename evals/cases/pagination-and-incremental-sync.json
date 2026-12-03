@@ -1,0 +1,54 @@
+{
+  "skill_name": "pagination-and-incremental-sync",
+  "trigger": {
+    "positive": [
+      {"prompt": "Our sync to the data warehouse is missing a few orders that are definitely in the database", "top_k": 3},
+      {"prompt": "Replace the OFFSET pagination on our orders list endpoint, users see the same order twice when they scroll", "top_k": 3},
+      {"prompt": "Write a job that copies rows changed since the last run into Elasticsearch using updated_at", "top_k": 3},
+      {"prompt": "Is WHERE updated_at > :last_seen ORDER BY updated_at LIMIT 1000 a safe way to poll for changes?", "top_k": 3},
+      {"prompt": "Customers we deleted still show up in the warehouse copy of our database", "top_k": 3},
+      {"prompt": "How should the page token for this list API work?", "top_k": 3}
+    ],
+    "negative": [
+      {"prompt": "Our projector skipped some events even though they are in the events table", "owner": "event-sourcing-and-projections"},
+      {"prompt": "We moved order reads onto a read replica and now customers say the confirmation page can't find their order", "owner": "multi-region-and-replication-lag"},
+      {"prompt": "This handler saves to the database and then publishes an event, is that safe?", "owner": "distributed-data-consistency"},
+      {"prompt": "Write a backfill to populate the new fee_cents column on our settlements table", "owner": "data-migration-and-backfill"}
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review the orders package against the incident notes. Explain each of the eight incidents and what to change.",
+      "expected_output": "Maps the missing paid orders to a sync whose high-water mark is the max updated_at it saw, passing rows stamped inside a checkout transaction held open by the receipt email; the stale expired orders to a raw bulk UPDATE that never touches updated_at; the erased customers to hard deletes a poller cannot see; the flash-sale gaps to ties on a whole-second updated_at at the page boundary; the block lost after the load failure to a cursor saved before an asynchronous load; the duplicate and missing list items to OFFSET over a newest-first list and a dashboard cursor on the mutable, non-unique updated_at; the statement mismatch to OFFSET paging across separate snapshots; and the partner import to page numbers over a newest-first list, plus a non-idempotent insert",
+      "files": ["pagination-and-incremental-sync"],
+      "expectations": [
+        "Identifies that `checkout` stamps `updated_at` when it flushes the paid status, then holds the transaction open for `mailer.send_receipt`, so the row becomes visible 20-40 seconds after its timestamp, and `sync_warehouse.run` has already moved `since` past it (incident 1)",
+        "Proposes a high-water mark that trails the commit horizon (database now() minus an enforced maximum transaction time), or a commit-ordered feed such as the binlog, rather than max(updated_at) of the rows read, and moves the email out of the transaction",
+        "Notes that `updated_at` comes from `datetime.utcnow` on each application host rather than the database clock",
+        "Identifies that `expire_stale_orders` is a raw `UPDATE` that does not set `updated_at`, because the ORM `onupdate` only applies to ORM writes, so those changes are never synced (incident 2), and proposes setting it in the database (`ON UPDATE CURRENT_TIMESTAMP(6)` or a trigger)",
+        "Identifies that `erase_customer` hard-deletes rows, which an `updated_at` poller cannot see (incident 3), and proposes a deletion log or tombstone written in the same transaction, plus a scheduled reconciliation",
+        "Identifies that `updated_at` is a whole-second `DATETIME` and the sync orders by it alone with `>`, so rows sharing the last row's second beyond the 1,000-row page are skipped (incident 4), and proposes a keyset on `(updated_at, id)` with fractional-second precision",
+        "Identifies that `redis.set` saves the cursor before `warehouse.load_async` has loaded the page, so a failed load loses the page (incident 5), and proposes saving the cursor only after the load is confirmed, with the load idempotent and version-guarded",
+        "Identifies that `customer_orders` pages newest-first with `OFFSET`, so an order created while the customer scrolls pushes rows down and one is shown twice, and that `merchant_orders` pages by `updated_at`, which is mutable and not unique, so an edited order jumps ahead of the cursor and rows sharing the boundary second are skipped (incident 6)",
+        "Proposes a keyset cursor on an immutable unique order such as `(created_at, id)` for both lists",
+        "Identifies that `build_statement` pages with `OFFSET`, newest first, across separate queries on a replica, so entries created on the last day while it runs shift the pages and are counted twice or skipped (incident 7), and proposes reading the month in one snapshot transaction or a keyset over a bound fixed at the start",
+        "Identifies that `import_charges` uses page numbers on a newest-first list, so charges created during the import shift every page (incident 8), and proposes the provider's `starting_after` cursor with a fixed upper bound, plus an insert that is idempotent on `provider_id`",
+        "Requires tests that fail when each fix is removed, including a late commit during a sync, ties at a page boundary, a delete, and a crash between load and cursor"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We need to keep an OpenSearch index in sync with our Postgres products table, which several services write to. Design the sync.",
+      "expected_output": "A sync that reads changes in commit order (logical decoding or an outbox) or polls with a keyset on (updated_at, id) up to a trailing horizon backed by an enforced transaction timeout, with updated_at and a version set by a trigger on every write path, deletes captured as tombstones or a deletion log, version-guarded idempotent apply, a cursor saved after the index acknowledges, and a scheduled reconciliation by key range, with tests for each",
+      "expectations": [
+        "Prefers a commit-ordered feed such as logical decoding or an outbox, or explains why polling a trailing horizon is acceptable",
+        "If polling, orders by (updated_at, id) and only reads up to database now() minus a maximum transaction time that Postgres enforces, for example with idle_in_transaction_session_timeout and transaction_timeout",
+        "Sets updated_at and a version in the database by trigger, so every service and every bulk update bumps them",
+        "Captures deletes with a tombstone or a deletion log written in the same transaction",
+        "Applies documents only when the incoming version is newer, and saves the cursor after OpenSearch acknowledges the batch",
+        "Adds a scheduled reconciliation comparing counts and checksums of (id, version) by key range, and tests for a late commit, a delete and a restart"
+      ]
+    }
+  ]
+}
