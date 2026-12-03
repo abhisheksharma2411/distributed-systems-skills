@@ -38,6 +38,7 @@ Each of these passes every test that posts a well-formed payload to the handler 
 **NOT for:**
 - The claim that makes the effect run once (the dedup table, the unknown outcome, the key) — see `idempotency-and-exactly-once`. This skill chooses the provider's event id as the key and puts the claim in the right place; that one makes the claim hold
 - Consuming from a broker you run: ack placement, poison messages, DLQ replay — see `queue-semantics-and-replay`. Once a webhook is in your own queue, that skill owns it
+- Rotating any other key or password, and the phases behind accepting two secrets at once — see `secret-and-key-rotation`
 - A webhook that arrives before the row it refers to has replicated to your region — see `multi-region-and-replication-lag`
 - Timeouts, retries and circuit breakers on your outbound call to the provider's API — see `resilience-patterns`
 - Matching provider settlement reports against your ledger — see `money-movement-correctness`
