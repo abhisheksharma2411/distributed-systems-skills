@@ -9,6 +9,27 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `secret-and-key-rotation`** ([#16]). A credential has a side that
+  issues or encrypts and a side that verifies or decrypts, and in a fleet they
+  learn about a new value at different times: a rolling deploy, a secrets
+  cache, a cached JWKS, a pool that only authenticates when it reconnects.
+  Swapping one value for another leaves a window where some instances reject
+  what others issue, and leaves tokens, ciphertext and connections that
+  nothing can verify. The skill writes down both sides and the two numbers to
+  wait on, rotates in add, switch and retire phases gated on per-key metrics
+  rather than durations, puts a key id on everything, publishes public keys
+  ahead of use and keeps them for the longest token lifetime, re-encrypts only
+  after every writer has switched and counts before retiring, uses alternating
+  database users instead of an in-place password change, and makes rotation
+  routine with an alarm on key age.
+
+  The fixture is an auth service, a gateway and an encrypted payouts store
+  with seven incidents: 401s after each signing-key rotation, every user
+  logged out, bank details that cannot be decrypted, payout workers failing a
+  day after a password rotation, a pod that crash-looped mid-rotation, no way
+  to tell which key signed a token, and a key two years old.
+  `webhook-delivery-and-consumption` gains a NOT-for line pointing here.
+
 - **Skill: `pagination-and-incremental-sync`** ([#16]). Paging through a list
   and polling for "what changed since last time" both read a table that other
   requests are writing, and both have defaults that drop rows with no error:
