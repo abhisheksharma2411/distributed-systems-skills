@@ -1,0 +1,15 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingest
+spec:
+  replicas: 4             # raised from 1 during the October backlog
+  template:
+    spec:
+      containers:
+        - name: ingest
+          image: orders/ingest:2026.10.2
+          env:
+            - {name: CONCURRENCY, value: "48"}
+          resources:
+            limits: {memory: 1Gi}

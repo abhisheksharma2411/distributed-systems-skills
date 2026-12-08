@@ -26,7 +26,7 @@ Rate limits and quotas also get conflated, and they are not the same object. A r
 - Deciding whether and how a *client* should retry after being throttled, including backoff and jitter — this skill covers the server side of the 429 and what it must be able to promise
 - Making an effect safe to repeat when a throttled caller retries — see `idempotency-and-exactly-once`; a 429 that the caller retries is still a duplicate delivery
 - Coordinating exclusive access rather than counting — see `distributed-locking-and-leases`; a limiter of one is a lock, and a lock is the better tool for it
-- Capacity planning and autoscaling — a limiter enforces a number someone else chose; it does not tell you what the number should be
+- Capacity planning and autoscaling — see `capacity-and-backpressure`. A limiter enforces a number someone else chose; it does not tell you what the number should be
 
 ## Process
 
