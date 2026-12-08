@@ -20,6 +20,7 @@ Most agent skill packs cover the development lifecycle — testing, review, refa
 | [`distributed-data-consistency`](skills/distributed-data-consistency/SKILL.md) | Sagas, outbox pattern, compensations, read-after-write, dual-write elimination | ✅ Ready |
 | [`money-movement-correctness`](skills/money-movement-correctness/SKILL.md) | Ledger invariants, double-entry, settlement windows, dispute handling, audit trails | ✅ Ready |
 | [`multi-region-and-replication-lag`](skills/multi-region-and-replication-lag/SKILL.md) | Read classification, read-your-writes mechanisms, lag budgets, failover thresholds, write conflicts | ✅ Ready |
+| [`write-durability-and-acknowledgement`](skills/write-durability-and-acknowledgement/SKILL.md) | What an acknowledgement promises, Kafka acks and in-sync replicas, unclean leader election, write concerns and consistency levels, synchronous standbys before automatic failover, `synchronous_commit`, dedup state in stores that forget, acknowledging upstream only after the write is durable, kill tests | ✅ Ready |
 | [`observability-for-correctness`](skills/observability-for-correctness/SKILL.md) | Invariants as queries, age-based backlog alarms, job heartbeats, per-state gauges, directional reconciliation | ✅ Ready |
 | [`agent-tool-call-safety`](skills/agent-tool-call-safety/SKILL.md) | Agent repeat paths (timeout, context loss, parallel calls), run-scoped keys, replay and timeout results the model can act on, prepare/commit for irreversible tools, a ledger instead of the transcript | ✅ Ready |
 

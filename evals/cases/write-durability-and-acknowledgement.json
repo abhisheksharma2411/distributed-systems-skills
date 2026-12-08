@@ -1,0 +1,51 @@
+{
+  "skill_name": "write-durability-and-acknowledgement",
+  "trigger": {
+    "positive": [
+      {"prompt": "We set acks=1 on our Kafka producer for latency, is that safe for order events?", "top_k": 3},
+      {"prompt": "Orders that got a 201 are missing from billing after a Kafka broker was rebooted", "top_k": 3},
+      {"prompt": "What write concern should we use for payment records in MongoDB?", "top_k": 3},
+      {"prompt": "Is it safe to turn off synchronous_commit to speed up our ledger inserts?", "top_k": 3},
+      {"prompt": "Patroni promoted our Postgres replica and the last few hundred ledger rows are gone", "top_k": 3}
+    ],
+    "negative": [
+      {"prompt": "We moved order reads onto a read replica and now customers say the confirmation page can't find their order", "owner": "multi-region-and-replication-lag"},
+      {"prompt": "Events we emit in the last few seconds before a pod is replaced never arrive", "owner": "graceful-shutdown-and-draining"},
+      {"prompt": "Where should we ack — before or after the side effect?", "owner": "queue-semantics-and-replay"}
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review DURABILITY.md, the config directory and the orders and billing code against the incident notes. Explain each of the six incidents and what to change.",
+      "expected_output": "Maps the lost orders after a broker reboot to acks=1; the lost day on partition 7 to unclean leader election with min.insync.replicas=1; the phantom confirmations to w=1 writes rolled back on a primary step-down; the missing ledger rows to an asynchronous standby promoted automatically, made worse by synchronous_commit off, with offsets committed after a non-durable write; the accepted-but-unpublished orders to a 201 sent before the producer delivered; and the double charges to dedup keys in a Redis that replicates asynchronously and persists by snapshot",
+      "files": ["write-durability-and-acknowledgement"],
+      "expectations": [
+        "Identifies `acks=1` in `config/producer.properties` as acknowledging when only the partition leader has the record, so a hard reboot of the leader before followers copied it loses acknowledged orders (incident 1), and proposes `acks=all` with idempotence enabled",
+        "Identifies `min.insync.replicas: 1` as letting `acks=all` succeed with a single copy, and proposes `min.insync.replicas=2` with replication factor 3, treating `NotEnoughReplicas` as the system refusing a write it could lose",
+        "Explains incident 2 as unclean leader election electing an out-of-sync replica and truncating acknowledged messages, says it must be turned off again, and that the affected range has to be reconciled from the producer side",
+        "Explains incident 3 as `w=1` in the MongoDB connection string: the primary acknowledged writes that had not reached a majority, and they were rolled back into `rollback/` on step-down; proposes `w: \"majority\"` and checking the connection string as well as the driver default",
+        "Explains incident 4 as Patroni promoting an asynchronous replica (`synchronous_mode: false`, a 100 MB `maximum_lag_on_failover`), so committed ledger entries were never on the replica; proposes synchronous replication (`synchronous_mode`, or `synchronous_standby_names`) for the ledger, or an explicit loss bound with reconciliation",
+        "Identifies `SET LOCAL synchronous_commit TO off` in `billing/consumer.py` as losing committed entries on a primary crash even without failover, and as wrong for a write whose commit is acknowledged upstream",
+        "Notes that billing commits its Kafka offset once the ledger commit returns, so a write that was not durable on failover is never re-read; the offset may only advance after the write is durable at the required level",
+        "Explains incident 5 as `producer.produce()` plus `poll(0)` returning before delivery, so the 201 was sent while the event was still in the process's buffer; proposes waiting for the delivery report (`flush()` or a callback checked before responding) or an outbox written in the same transaction as the order",
+        "Explains incident 6 as dedup keys in a Redis that replicates asynchronously and persists only by snapshot (`appendonly no`), so the promoted replica lacked recent keys and redeliveries charged again; proposes keeping dedup keys in a durable store, or AOF with the failover treated as a loss event",
+        "Rejects the design doc's claim that replication factor means no loss: replication factor is how many copies exist eventually, not how many existed when the write was acknowledged",
+        "Requires tests that kill things: SIGKILL the partition leader and the database primary right after acknowledgements and assert every acknowledged id survives, kill the API process during a burst and check every 201 reached the topic, fail over Redis and assert a redelivery does not charge again, and a CI check on the settings"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We're building a payout service: an API records each payout request in Postgres, publishes a payout.requested event to Kafka, and a worker sends the money. Choose the durability settings for each store and say what must happen before each acknowledgement.",
+      "expected_output": "Names what each write must survive; sets acks=all, idempotence, replication factor 3 and min.insync.replicas=2 with unclean election off; a synchronous standby (or an explicit loss bound) for Postgres with synchronous_commit on; an outbox or a delivery-confirmed publish before the API responds; offsets committed only after the worker's write is durable; no dedup state in a store that forgets on failover; and kill tests",
+      "expectations": [
+        "States which failures each write must survive and that the payout record and its event are the only record of the request",
+        "Configures Kafka with `acks=all`, idempotence, replication factor 3, `min.insync.replicas=2` and unclean leader election off",
+        "Uses a synchronous standby or quorum commit for Postgres before relying on automatic failover, and keeps `synchronous_commit` on for these writes",
+        "Has the API respond only after the event is durably accepted, by waiting for delivery or by writing it to an outbox in the same transaction as the payout row",
+        "Commits the worker's offset only after its own write is durable, and keeps any dedup key in a store that survives failover",
+        "Adds tests that kill the leader, the primary and the writing process right after acknowledgements and assert nothing acknowledged is lost"
+      ]
+    }
+  ]
+}
