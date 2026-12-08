@@ -26,6 +26,7 @@ One boundary matters more than the rest of the skill combined: **this skill deci
 - Making a retry *safe* to perform — that is `idempotency-and-exactly-once`, and this skill hands off to it at the retry step rather than restating it
 - Enforcing a request budget across tenants, or shedding by quota — see `rate-limiting-and-quota-correctness`; this skill sheds to protect *this* service, that one enforces a limit someone was promised
 - Coordinating a singleton or a lease — see `distributed-locking-and-leases`
+- Sizing pools, replicas and autoscaling across the fleet, headroom for a lost zone, or draining a backlog — see `capacity-and-backpressure`; this skill bounds one dependency's share, that one checks the fleet's total fits
 - Making the system faster. These patterns cost latency and throughput on purpose
 
 ## Process

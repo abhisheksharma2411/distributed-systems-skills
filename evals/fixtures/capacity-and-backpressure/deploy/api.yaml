@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 30
+  strategy:
+    rollingUpdate:
+      maxSurge: 50%        # faster deploys
+      maxUnavailable: 0
+  template:
+    spec:
+      containers:
+        - name: api
+          image: orders/api:2026.11.3
+          command: ["gunicorn", "orders.wsgi", "--workers", "4", "--bind", "0.0.0.0:8000"]
+          resources:
+            requests: {cpu: "2", memory: 2Gi}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: api
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: api}
+  minReplicas: 30
+  maxReplicas: 120
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 70}

@@ -1,0 +1,51 @@
+{
+  "skill_name": "capacity-and-backpressure",
+  "trigger": {
+    "positive": [
+      {"prompt": "Our database hits 'too many clients' every time we deploy the API", "top_k": 3},
+      {"prompt": "How many replicas and how big a connection pool can we run against this RDS instance?", "top_k": 3},
+      {"prompt": "We run in three availability zones, but losing one took the whole service down", "top_k": 3},
+      {"prompt": "After a two-hour outage our consumers took all day to catch up on the backlog", "top_k": 3},
+      {"prompt": "Our ingest worker's memory keeps growing under load until it gets OOM-killed", "top_k": 3}
+    ],
+    "negative": [
+      {"prompt": "Our connection pool keeps getting exhausted during incidents", "owner": "resilience-patterns"},
+      {"prompt": "Add a per-tenant rate limit to this API", "owner": "rate-limiting-and-quota-correctness"},
+      {"prompt": "Our worker pods always sit in Terminating for exactly 30 seconds before they get killed", "owner": "graceful-shutdown-and-draining"}
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review CAPACITY.md, the deploy manifests and the api and ingest code against the incident notes. Explain each of the six incidents and what to change.",
+      "expected_output": "Maps the deploy-time connection errors to the fleet connection sum during a 50% surge with unlimited overflow; the Black Friday degradation to an HPA on CPU adding pools against a database that was the bottleneck; the zone outage to 70% per zone, which becomes 105% on the remaining two; the OOM kills and missing events to an unbounded in-memory queue with auto-commit; the 26-hour catch-up and lost events to 91% steady utilisation, drain-time arithmetic and a 24-hour retention; and the failed scale-out to the warehouse database, not consumer count, being the binding constraint",
+      "files": ["capacity-and-backpressure"],
+      "expectations": [
+        "Computes the fleet-wide connection sum for `api` (pods x 4 gunicorn workers x pool) and shows it passing `orders-db`'s ~1,700 limit: 30 pods x 4 x 10 = 1,200 at steady state, 45 pods during a 50% `maxSurge` deploy = 1,800 (incident 1)",
+        "Identifies `max_overflow=-1` in `app/db.py` as unbounded, so the per-process ceiling is unlimited and no fleet sum can be enforced",
+        "Explains incident 2 as the HPA scaling on CPU and multiplying pools against a database that was already the bottleneck, so scale-out added load to the saturated resource; proposes capping `maxReplicas` from the connection arithmetic, a pooler such as PgBouncer, or scaling on a signal from the real bottleneck",
+        "Explains incident 3 with failover arithmetic: three zones at about 70% each put about 105% on the remaining two when one is lost, so steady-state per-zone utilisation must be planned for the loss of a zone (roughly 2/3 of the target or less)",
+        "Identifies that `queue.Queue()` in `ingest/worker.py` is unbounded, so the buffer grows whenever the writers fall behind until the pod is OOM-killed (incident 4), and proposes a bounded queue whose `put` blocks the consumer so backpressure reaches the poll loop",
+        "Notes that `enable.auto.commit` commits offsets for events still sitting in the buffer, so an OOM kill loses them, and hands the commit-after-write fix to `queue-semantics-and-replay`",
+        "Computes drain time for incident 5: with arrivals at 2,000/s and capacity about 2,200/s, a three-hour backlog drains at about 200/s of spare capacity and takes on the order of 30 hours, longer than the 24-hour retention, so events were deleted before they were read",
+        "Says that retention must exceed the worst-case drain time and that steady-state utilisation of about 91% leaves too little spare capacity to recover from any backlog",
+        "Explains incident 6: `warehouse-db` (about 2,400 inserts/s) is the binding constraint, so more replicas and partitions added concurrent writers to the saturated database instead of throughput; proposes measuring the knee of the downstream and capping total writer concurrency, or batching inserts",
+        "Points out that the March load test measured average CPU with warm caches for ten minutes, not the saturation point or the zone-loss and cold-cache cases",
+        "Requires checks that fail when each fix is removed: a CI check of the fleet connection sum including surge and `maxReplicas`, a stalled-consumer test that asserts memory stays bounded, a drain-time check against retention, and a zone-loss load test"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We're moving a payments API from 6 VMs to Kubernetes with autoscaling, against an existing Postgres primary with max_connections=500. Each pod runs uvicorn with 4 workers and SQLAlchemy. How should we size it?",
+      "expected_output": "Derives max replicas from max_connections minus a reserve divided by connections per pod including overflow and deploy surge, or puts a pooler in front; uses Little's Law at degraded latency to size per-pod concurrency; plans headroom for zone loss and autoscaling lag; bounds every queue and returns 503 with Retry-After when full; and adds a CI check on the connection sum",
+      "expectations": [
+        "Computes per-pod connections as workers x (pool_size + max_overflow) and caps `maxReplicas` plus deploy surge so the total stays under `max_connections` minus reserved and admin connections, or introduces PgBouncer",
+        "Sizes concurrency with Little's Law (concurrency = arrival rate x latency) using latency under load, not the healthy average",
+        "Plans per-zone utilisation so that losing one zone keeps the rest under the target, and keeps headroom for the minutes autoscaling takes to add capacity",
+        "Chooses a scaling signal that tracks the real bottleneck rather than CPU alone",
+        "Bounds request and work queues and rejects with a retryable status (503 with Retry-After) when full, rather than queueing without limit",
+        "Adds a check that fails when the connection arithmetic is broken by a manifest or pool change"
+      ]
+    }
+  ]
+}

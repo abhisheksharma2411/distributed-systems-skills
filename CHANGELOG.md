@@ -9,6 +9,31 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `capacity-and-backpressure`** ([#16]). Capacity incidents come
+  from arithmetic nobody did across the fleet: a pool that is reasonable per
+  process and impossible across every pod during a deploy surge, a zone that
+  is fine at 70% until it carries a third of a lost zone's traffic, a
+  consumer at 91% of its capacity that needs thirty hours to recover from a
+  three-hour outage. And every pair of stages has a queue between them; if it
+  is unbounded, overload ends in a process killed for memory or work deleted
+  before it is read. The skill finds the binding constraint at saturation
+  with Little's Law at degraded latency, writes the fleet-wide connection sum
+  down and checks it in CI, plans per-zone headroom for the loss of a zone
+  plus autoscaling lag and cold caches, bounds every queue with a chosen
+  policy (block, reject with `Retry-After`, or drop by policy), makes
+  pipelines pull, computes drain time against retention, and autoscales on
+  the signal that actually saturates. This is the `capacity-and-backpressure`
+  candidate from #16, scoped to the fleet so it does not repeat
+  `resilience-patterns`.
+
+  The fixture is an orders API and an ingest pipeline with six incidents:
+  `too many clients` on every peak-hour deploy, a Black Friday that got worse
+  as the HPA scaled out, a zone failure that took the service down, an ingest
+  worker killed for memory and losing events, a 26-hour catch-up that lost
+  events to a 24-hour retention, and extra consumers that only slowed the
+  warehouse. `resilience-patterns` gains a NOT-for line pointing here, and
+  `rate-limiting-and-quota-correctness`'s capacity line now names it.
+
 - **Skill: `secret-and-key-rotation`** ([#16]). A credential has a side that
   issues or encrypts and a side that verifies or decrypts, and in a fleet they
   learn about a new value at different times: a rolling deploy, a secrets
