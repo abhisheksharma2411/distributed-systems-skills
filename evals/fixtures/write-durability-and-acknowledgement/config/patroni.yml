@@ -1,0 +1,12 @@
+scope: ledger
+bootstrap:
+  dcs:
+    ttl: 30
+    loop_wait: 10
+    # Failover must never be blocked by a slow replica.
+    synchronous_mode: false
+    maximum_lag_on_failover: 104857600   # 100 MB
+    postgresql:
+      parameters:
+        wal_level: replica
+        max_wal_senders: 10

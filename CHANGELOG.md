@@ -9,6 +9,32 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `write-durability-and-acknowledgement`** ([#16]). An
+  acknowledgement is a claim about copies, and most defaults make it early:
+  Kafka `acks=1`, `min.insync.replicas=1`, MongoDB `w: 1`, an asynchronous
+  Postgres standby behind automatic failover, `synchronous_commit = off`,
+  Redis snapshots, or an async producer call answered with a 201 before
+  delivery. Replication factor says how many copies there will be, not how
+  many existed when the caller was told yes, and the loss is silent. The
+  skill writes down what each write must survive, reads what "success" means
+  from the settings actually deployed, sets Kafka to `acks=all`, idempotence,
+  two in-sync copies and no unclean elections, writes and reads at majority
+  in MongoDB and Cassandra, puts a synchronous standby behind automatic
+  failover, keeps dedup keys and locks out of stores that forget on
+  failover, acknowledges upstream only after the write behind it is durable,
+  and proves all of it by killing leaders, primaries and writers right after
+  acknowledgements. Nothing in the pack covered the producer side of
+  durability; `multi-region-and-replication-lag` owns promotion across
+  regions and is the hand-off for it.
+
+  The fixture is an orders API and a billing consumer over MongoDB, Kafka,
+  Postgres with Patroni, and Redis, with six incidents: orders lost to a
+  broker reboot, a day of orders truncated by unclean leader election,
+  confirmation emails for orders rolled back on a step-down, ledger rows lost
+  in a Patroni failover, 201s for orders never published, and double charges
+  after a Redis failover. `queue-semantics-and-replay` gains a NOT-for line
+  pointing here.
+
 - **Skill: `capacity-and-backpressure`** ([#16]). Capacity incidents come
   from arithmetic nobody did across the fleet: a pool that is reasonable per
   process and impossible across every pod during a deploy surge, a zone that

@@ -1,0 +1,6 @@
+orders:
+  partitions: 24
+  replication.factor: 3
+  min.insync.replicas: 1
+  # Set in March when broker 2's disk failed, to bring partition 7 back online.
+  unclean.leader.election.enable: true
