@@ -1,0 +1,48 @@
+{
+  "skill_name": "transaction-isolation-and-write-skew",
+  "trigger": {
+    "positive": [
+      {"prompt": "Two payouts went through at the same time and together they exceed the merchant's daily limit, even though each one checked the total first", "top_k": 3},
+      {"prompt": "We count the bookings for a slot before inserting a new one, but the slot still got overbooked", "top_k": 3},
+      {"prompt": "Is REPEATABLE READ enough to stop two concurrent requests from breaking a rule that spans several rows?", "top_k": 3},
+      {"prompt": "We switched Postgres to SERIALIZABLE and now get 'could not serialize access' errors. How should we retry them?", "top_k": 3},
+      {"prompt": "SELECT FOR UPDATE found no open batch in either request, and the merchant ended up with two open batches", "top_k": 3}
+    ],
+    "negative": [
+      {"prompt": "Wallet top-ups occasionally go missing when two of them arrive for the same customer at once", "owner": "optimistic-concurrency-and-lost-updates"},
+      {"prompt": "Add a lock so this nightly job can't run on two replicas at once", "owner": "distributed-locking-and-leases"},
+      {"prompt": "Design a checkout saga with compensations for each step", "owner": "distributed-data-consistency"}
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Read incidents.md, schema.sql and the Python modules. Explain each of the six incidents and what to change so the rules hold under concurrent requests.",
+      "expected_output": "Explains incidents 1 to 4 as write skew: each transaction checks a sum, a count or an absence and then writes a different row, so neither conflicts with the other at READ COMMITTED or REPEATABLE READ, and FOR UPDATE on a query that returns no rows locks nothing. Proposes a guarded counter row or SERIALIZABLE for the daily limit, a partial unique index for the open batch, locking the slot row for capacity, and locking the merchant row (or SERIALIZABLE) for approvers. Explains incident 5 as the bank call inside a transaction that the serialization retry runs again, and incident 6 as the support tool writing at READ COMMITTED outside the SERIALIZABLE discipline, so its writes are never checked",
+      "files": ["transaction-isolation-and-write-skew"],
+      "expectations": [
+        "Explains incident 1 as write skew: two transactions both read the day's sum, both pass the check, and each inserts a different payout row, so nothing conflicts; states that `REPEATABLE READ` in Postgres is snapshot isolation and does not prevent this, which is why moving `create_payout` there did not help",
+        "Proposes for the daily limit either a counter row per merchant and day updated with a guarded `UPDATE ... WHERE total + amount <= limit` (checking rows updated) that every payout path goes through, or `SERIALIZABLE` with a retry that re-runs the whole transaction",
+        "Explains incident 2 as `SELECT ... FOR UPDATE` in `open_batch` locking nothing when no open batch exists, so both requests insert one; proposes a partial unique index on `payout_batches (merchant_id) WHERE status = 'open'` and creating the batch with `INSERT ... ON CONFLICT DO NOTHING` followed by a read of the existing one, so the conflict does not abort the payout",
+        "Explains incident 3 as `count(*)` then insert in `book_pickup` at `READ COMMITTED`, and proposes locking the `pickup_slots` row with `FOR UPDATE` before counting (or a counter on the slot row), on every path that books",
+        "Explains incident 4 as write skew under `REPEATABLE READ`: each admin counts two approvers and deletes a different row, leaving none; proposes locking the merchant row before counting, or `SERIALIZABLE` with retry",
+        "Explains incident 5 as `bank.send_transfer` running inside the transaction that `run_serializable` retries on `40001`, so an attempt that sent money and then failed to commit sends it again on the retry; proposes moving the bank call out of the transaction, for example an outbox row or a pending transfer committed first and sent afterwards with an idempotency key",
+        "Explains incident 6 as `admin/adjust.py` reading the balance and inserting a debit at the default `READ COMMITTED` level on its own connection; Postgres only checks serializable transactions against each other, so a writer at a lower level is not protected and can push a wallet negative; proposes running every writer of `wallet_entries` at `SERIALIZABLE` (for example `ALTER ROLE ... SET default_transaction_isolation`) or a guarded row that every writer locks",
+        "Does not propose a version column or optimistic locking on a single row as the fix for incidents 1 to 4, because the transactions write different rows",
+        "Requires tests that interleave two transactions explicitly (both checks before either write), assert the second one fails and the rule holds, repeat that with each other writer such as the admin tool, and force a serialization failure to show the retry re-reads and the bank call happens once"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We're adding a feature where a customer can link up to three accounts and withdraw from any of them, as long as the combined balance across linked accounts never goes below zero. Each withdrawal debits one account. Design the withdrawal so concurrent withdrawals from different linked accounts can't break the rule.",
+      "expected_output": "Names this as write skew across rows; does not rely on locking only the debited account or on REPEATABLE READ; makes the conflict concrete by locking a parent row for the customer (or a combined-balance row) on every withdrawal path in a consistent order, or runs every writer at SERIALIZABLE with a full retry; keeps the bank or ledger side effects out of a retried transaction; and tests with an explicit interleaving",
+      "expectations": [
+        "Identifies that two withdrawals debiting different accounts can each see a combined balance that covers them and together overdraw it, and that locking only the debited account row does not prevent this",
+        "States that `REPEATABLE READ` (snapshot isolation) does not prevent it",
+        "Makes every withdrawal lock or update a single shared row for the customer's group before checking the combined balance, in the same order on every path, or runs all writers at `SERIALIZABLE` with a retry that re-runs the reads",
+        "Keeps any external call, such as sending money or publishing an event, out of a transaction that can be retried",
+        "Adds a test that interleaves two withdrawals from different linked accounts explicitly and asserts the combined balance never goes below zero"
+      ]
+    }
+  ]
+}
