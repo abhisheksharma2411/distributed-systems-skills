@@ -1,0 +1,2 @@
+# m h dom mon dow  command
+0 2 * * 0  postgres  pgbackrest --stanza=payouts --type=full backup

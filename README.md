@@ -44,6 +44,7 @@ Most agent skill packs cover the development lifecycle — testing, review, refa
 | Skill | Covers | Status |
 |---|---|---|
 | [`data-migration-and-backfill`](skills/data-migration-and-backfill/SKILL.md) | Expand/migrate/contract, resumable backfills, verification before contraction | ✅ Ready |
+| [`backup-and-point-in-time-recovery`](skills/backup-and-point-in-time-recovery/SKILL.md) | Measured RPO and RTO, WAL archiving that cannot fail quietly, restore points before risky changes, repairing from a side restore instead of rewinding production, what a rewind leaves behind (reissued ids, outbox, consumer offsets, caches, erasures), retention longer than detection, backups production cannot delete, scheduled restore drills | ✅ Ready |
 | [`caching-and-staleness`](skills/caching-and-staleness/SKILL.md) | Staleness budgets, invalidation, stampede protection, what must never be cached | ✅ Ready |
 | [`api-compatibility-and-versioning`](skills/api-compatibility-and-versioning/SKILL.md) | Hyrum's Law, contract evolution, deprecation windows, breaking-change detection | ✅ Ready |
 | [`feature-flags-and-rollout-safety`](skills/feature-flags-and-rollout-safety/SKILL.md) | Deciding a flag once per unit of work, kill switches above experiments, reversible ramps, fail-safe lookups | ✅ Ready |

@@ -1,0 +1,49 @@
+{
+  "skill_name": "backup-and-point-in-time-recovery",
+  "trigger": {
+    "positive": [
+      {"prompt": "We have nightly database backups but have never restored one. What should a restore drill check?", "top_k": 3},
+      {"prompt": "A bad backfill corrupted half the payouts table an hour ago. How do we use point-in-time recovery to get the rows back?", "top_k": 3},
+      {"prompt": "After we restored our payouts database from backup, the bank started rejecting new payouts as duplicates", "top_k": 3},
+      {"prompt": "How should we set up WAL archiving and PITR for our Postgres ledger database?", "top_k": 3},
+      {"prompt": "What RPO and RTO can we honestly promise with a weekly full backup and WAL archiving?", "top_k": 3}
+    ],
+    "negative": [
+      {"prompt": "Patroni promoted our Postgres replica and the last few hundred ledger rows are gone", "owner": "write-durability-and-acknowledgement"},
+      {"prompt": "Write me a failover runbook for promoting our secondary region", "owner": "multi-region-and-replication-lag"},
+      {"prompt": "Is it safe to drop the old column now that the new one is populated?", "owner": "data-migration-and-backfill"}
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Read DR.md, the config and runbooks directories, the code and incidents.md. Explain each of the seven incidents and what to change in the backup setup and the restore runbook.",
+      "expected_output": "Ties the 9h40m restore to a weekly full backup with days of WAL replay and an RTO nobody measured; the unreachable target to a WAL gap hidden by `|| true` in archive_command with no archiver alert; the lost fifty minutes to rewinding production in place instead of repairing the damaged rows from a side restore; the unpaid merchants to the payouts sequence rewinding and reissuing ids the bank already had as client_reference, which the sender treats as already sent; the lost bank-account changes to Kafka offsets that stayed ahead of the restored database; the returned erased customers to an erasure log kept in the database it erases; and the October gap to a retention of one weekly full backup, shorter than the time to detect corruption. Also flags backups in the production account with delete rights and no object lock.",
+      "files": ["backup-and-point-in-time-recovery"],
+      "expectations": [
+        "Explains incident 1 as restore time dominated by replaying days of WAL from a weekly full backup, compares it with the one-hour RTO in DR.md, and proposes more frequent base backups (daily full or differential or incremental) plus a timed restore drill",
+        "Identifies `|| true` in `archive_command` as making failed archiving report success, so Postgres recycled WAL that never reached the bucket and recovery stopped at the gap (incident 2); proposes removing it, sizing the disk for archive outages, and alerting on `pg_stat_archiver` failures and the age of the last archived WAL",
+        "Explains incident 3 as the runbook rewinding the whole production database to 14:00 when only the backfilled payouts were wrong; proposes restoring to a separate instance paused at the target, and repairing the 61 000 affected rows in production while keeping everything written since",
+        "Explains incident 4 as the `payouts` id sequence rewinding with the restore, so new payouts reused ids the bank already had as `client_reference`; the bank answered 409 and `sender.py` treats 409 as already sent, so they were never paid; proposes advancing the sequence past every id issued before a restore, not treating a duplicate reference as success without matching amount and beneficiary, or a reference that cannot repeat",
+        "Explains incident 5 as `merchant_events.py` committing offsets in Kafka, which stayed ahead of the restored database, so changes consumed between 14:00 and 14:55 were never re-applied; proposes resetting the consumer group to the restore time (with idempotent handling) or storing offsets in the same transaction as the writes",
+        "Explains incident 6 as `erasure_log` living in the database being restored, so both the erasures and their record were rewound; proposes keeping the erasure log outside and re-applying it after every restore and every copy",
+        "Explains incident 7 as `repo1-retention-full=1` with weekly full backups giving at most about a week of history, shorter than the eleven days the fee bug took to notice; proposes retention based on detection time, with longer-lived weekly or monthly copies",
+        "Flags that backups are in the production account and the database hosts' role may `s3:DeleteObject`, with no object lock, so a compromise or a mistake in production can delete them",
+        "Rewrites the restore runbook to cover what a rewind leaves behind: sequences, payouts already sent to the bank in the window, the outbox, consumer offsets, caches and the erasure log, before writes resume",
+        "Requires a scheduled restore drill that checks the result and the duration against the RTO, a test that archiving failures are visible, and a staging rehearsal of a rewind"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We're about to run a migration that rewrites the status of every row in our 400 GB orders table on Postgres. Plan how we'd undo it if it goes wrong.",
+      "expected_output": "Records a restore point or LSN before the migration; confirms archiving is healthy and a recent base backup exists; plans to restore to a side instance paused at that point and repair the affected rows in production rather than rewinding it; lists what a rewind would leave behind if it became necessary; and knows how long that restore takes from a measured drill",
+      "expectations": [
+        "Records an exact point to return to before the migration, such as `pg_create_restore_point` or the current WAL LSN",
+        "Checks that WAL archiving has no failures or gaps and that a base backup recent enough for the RTO exists, before starting",
+        "Plans to restore to a separate instance with `recovery_target_action = 'pause'` and repair the affected rows in production, instead of rewinding production",
+        "Names what an in-place rewind would break: sequences reissuing ids sent elsewhere, events and offsets, caches and indexes, external effects in the window",
+        "Uses a measured restore time rather than an assumed one"
+      ]
+    }
+  ]
+}
