@@ -22,7 +22,7 @@ The second thing that goes wrong is the backfill itself. A backfill over a real 
 - Reviewing a migration PR, especially one that changes schema and application code together
 - Investigating rows that are missing the new shape after a migration "completed"
 
-Not for: migrations on a system with a real maintenance window and no concurrent writes, local schema design before anything has shipped, or choosing a migration *tool*.
+Not for: migrations on a system with a real maintenance window and no concurrent writes, local schema design before anything has shipped, or choosing a migration *tool*. Restoring a backup after the point of no return, and what that restore leaves behind, is `backup-and-point-in-time-recovery`.
 
 ## Process
 

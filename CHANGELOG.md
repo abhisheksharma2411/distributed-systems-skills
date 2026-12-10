@@ -9,6 +9,27 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `backup-and-point-in-time-recovery`** ([#16]). A green backup
+  job says files were written, not that they can be restored, how long that
+  takes, or how far back they go. And a restore rewinds one database while
+  the bank, the broker, consumers, caches and other services keep everything
+  after the restore point. The skill measures RPO and RTO from the real
+  setup, archives WAL so a gap is loud (no `|| true`, alerts on
+  `pg_stat_archiver`), records a restore point before risky changes, repairs
+  damaged rows from a side restore paused at the target instead of rewinding
+  production, lists what a rewind leaves behind (sequences that reissue ids
+  sent outside, the outbox, consumer offsets, caches, erasures), keeps
+  retention longer than detection and backups out of production's reach,
+  and restores on a schedule. `data-migration-and-backfill` hands off here
+  after its point of no return.
+
+  The fixture is a payouts platform with pgBackRest and seven incidents: a
+  9 h 40 min restore against a one-hour RTO, a WAL gap hidden by
+  `archive_command ... || true`, fifty minutes of good work lost to an
+  in-place rewind, merchants unpaid after the bank rejected reissued ids,
+  bank-account changes lost behind Kafka offsets, erased customers restored
+  with their erasure log, and a fee bug found after the oldest backup.
+
 - **Skill: `transaction-isolation-and-write-skew`** ([#16]). The race that
   survives a version column: two transactions read the same set of rows, each
   passes a check on a sum, a count or an absence, and each writes a different
