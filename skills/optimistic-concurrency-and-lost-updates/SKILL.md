@@ -45,6 +45,7 @@ Transactions do not fix this on their own. At the default isolation level in Pos
 - Designing balances as an append-only ledger so no row is ever read-modified-written — see `money-movement-correctness`
 - A user who cannot see their own write because a read went to a replica — see `multi-region-and-replication-lag`
 - Two services that each hold part of a fact and disagree — see `distributed-data-consistency`
+- A rule over several rows, such as a daily limit, a capacity or "only one open", broken by two transactions that each wrote a different row — see `transaction-isolation-and-write-skew`. A version column cannot help when there is no shared row
 
 ## Process
 

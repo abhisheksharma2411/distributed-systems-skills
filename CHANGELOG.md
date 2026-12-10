@@ -9,6 +9,27 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `transaction-isolation-and-write-skew`** ([#16]). The race that
+  survives a version column: two transactions read the same set of rows, each
+  passes a check on a sum, a count or an absence, and each writes a different
+  row. A daily limit, a slot capacity, a combined balance, "only one open
+  batch" and "at least one approver" all break this way, at `READ COMMITTED`
+  and at Postgres `REPEATABLE READ`, and `SELECT ... FOR UPDATE` cannot lock
+  the row that is about to be inserted. The skill lists the rules that span
+  rows and every path that writes them, puts the rule in a unique, partial or
+  exclusion constraint where it fits, gives sums and counts a guarded row that
+  every writer updates or locks first, and otherwise runs every writer at
+  `SERIALIZABLE` with a retry that re-runs the reads and keeps bank calls and
+  events out of the transaction. `optimistic-concurrency-and-lost-updates`
+  owns the single-row case and gains a NOT-for line pointing here.
+
+  The fixture is a merchant platform on Postgres 16 with six incidents: a
+  daily payout limit exceeded after the code was moved to `REPEATABLE READ`,
+  two open batches behind a `FOR UPDATE` that locked nothing, an overbooked
+  pickup slot, a merchant left with no approvers, bank transfers sent twice
+  by a serialization retry, and negative wallets from a support tool that
+  writes at `READ COMMITTED` beside a `SERIALIZABLE` service.
+
 - **Skill: `write-durability-and-acknowledgement`** ([#16]). An
   acknowledgement is a claim about copies, and most defaults make it early:
   Kafka `acks=1`, `min.insync.replicas=1`, MongoDB `w: 1`, an asynchronous
