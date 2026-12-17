@@ -1,0 +1,51 @@
+{
+  "skill_name": "lock-contention-and-deadlocks",
+  "trigger": {
+    "positive": [
+      {"prompt": "Our wallet transfers keep failing with 'deadlock detected' whenever two sellers refund each other", "top_k": 3},
+      {"prompt": "Adding a nullable column to the payouts table took the whole API down for ten minutes. Wasn't that supposed to be instant?", "top_k": 3},
+      {"prompt": "Every payment updates the platform fee account row and capture throughput won't go past about 120 per second no matter how many pods we add", "top_k": 3},
+      {"prompt": "We doubled the workers polling our Postgres jobs table and the throughput didn't change", "top_k": 3},
+      {"prompt": "Our CREATE INDEX CONCURRENTLY migration was marked applied but the planner never uses the index", "top_k": 3},
+      {"prompt": "A MySQL transaction hit 'Lock wait timeout exceeded' and half of its writes were still committed", "top_k": 3}
+    ],
+    "negative": [
+      {"prompt": "Two payouts went through at the same time and together they exceed the merchant's daily limit, even though each one checked the total first", "owner": "transaction-isolation-and-write-skew"},
+      {"prompt": "Add a lock so this nightly job can't run on two replicas at once", "owner": "distributed-locking-and-leases"},
+      {"prompt": "Write a backfill to populate the new fee_cents column on our settlements table", "owner": "data-migration-and-backfill"},
+      {"prompt": "How many replicas and how big a connection pool can we run against this RDS instance?", "owner": "capacity-and-backpressure"}
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Read incidents.md, schema.sql and the code and migrations in this directory. Explain each of the seven incidents and what to change.",
+      "expected_output": "Ties the month-end deadlocks to transfer() locking the source wallet before the destination; the broken retry to re-running one statement inside a transaction Postgres has already aborted; the 0042 outage to an ACCESS EXCLUSIVE lock request queued behind the finance export's long transaction, with every later query queued behind it and no lock_timeout; the capture ceiling to the platform fee account row updated first and held across the fraud call; the settlement timeouts to FOR UPDATE on the merchant row blocking the foreign-key check of every charge insert; the payout ceiling to FOR UPDATE LIMIT 1 without SKIP LOCKED held across the bank call; and the slow lookups to an invalid index left by a cancelled CREATE INDEX CONCURRENTLY that IF NOT EXISTS then skipped.",
+      "files": ["lock-contention-and-deadlocks"],
+      "expectations": [
+        "Explains incident 1 as `transfer()` locking the source wallet then the destination, so opposite transfers between the same two wallets deadlock; proposes locking both wallets in id order (for example `SELECT ... WHERE id = ANY(...) ORDER BY id FOR NO KEY UPDATE`) before updating",
+        "Explains incident 2 as retrying the credit inside the same transaction after `40P01`, when Postgres has already aborted it, which produces `current transaction is aborted`; proposes retrying the whole transaction on a new one, with a bounded number of attempts",
+        "Explains incident 3 as `ALTER TABLE ... ADD COLUMN` needing an `ACCESS EXCLUSIVE` lock, waiting behind the finance export's REPEATABLE READ transaction that had read `payouts`, and every later query on `payouts` queuing behind the ALTER until the export finished at 01:31",
+        "For incident 3, proposes `SET lock_timeout` in the migration with a bounded retry, checking for long transactions before DDL, and moving the export off the primary or out of the deploy window",
+        "Explains incident 4 as every capture updating `accounts` row 1 first and holding that row lock through the fraud call until commit, so captures run one at a time on that row and more pods add only waiters",
+        "For incident 4, proposes moving the fraud call out of the transaction, updating the fee account last or not per capture at all (append fee entries, or bucket rows summed on read), since the platform fee account only accumulates",
+        "Explains incident 5 as `settle()` taking `FOR UPDATE` on the merchant row for the whole run, which conflicts with the `FOR KEY SHARE` lock the foreign-key check on `charges.merchant_id` takes; proposes `FOR NO KEY UPDATE` and a shorter settlement transaction",
+        "Explains incident 6 as workers claiming with `FOR UPDATE LIMIT 1` without `SKIP LOCKED`, so they queue on the same row, and holding the lock across the 1.5 to 3 s bank call; proposes `SKIP LOCKED`, committing the claim with a status or lease, and calling the bank outside the transaction",
+        "Explains incident 7 as the first concurrent index build cancelled by the runner's 60 s `statement_timeout` (it waited for the export's snapshot), leaving an index with `indisvalid = false` that is maintained on every insert but never used, and `IF NOT EXISTS` making the retried deploy skip it; proposes dropping and rebuilding it, a separate timeout for index builds, and a check for invalid indexes after migrations",
+        "Recommends `lock_timeout` and `idle_in_transaction_session_timeout` for the application roles, and alerts on deadlocks and lock waits"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Write the migration that adds a NOT NULL foreign key from refunds.charge_id to charges.id on our live Postgres database. Both tables take writes all day.",
+      "expected_output": "Splits the change into steps that hold strong locks only briefly: add the column nullable, add the foreign key NOT VALID, build any index CONCURRENTLY and check it is valid, validate the constraint separately, and enforce NOT NULL through a validated CHECK constraint before SET NOT NULL. Every DDL step sets lock_timeout and is retried on timeout, one statement per transaction, and the plan checks for long transactions first.",
+      "expectations": [
+        "Sets `lock_timeout` on every DDL step and retries on `55P03` with a bound, instead of letting the ALTER wait indefinitely",
+        "Adds the foreign key as `NOT VALID` and runs `VALIDATE CONSTRAINT` as a separate step",
+        "Builds the index on `refunds.charge_id` with `CREATE INDEX CONCURRENTLY` outside a transaction block, and checks `indisvalid` afterwards",
+        "Avoids a long `ACCESS EXCLUSIVE` scan for NOT NULL, for example a `CHECK (charge_id IS NOT NULL) NOT VALID` validated separately before `SET NOT NULL`",
+        "Keeps each DDL statement in its own transaction and checks for long-running transactions on both tables before starting"
+      ]
+    }
+  ]
+}

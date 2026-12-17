@@ -48,6 +48,7 @@ Oracle's `SERIALIZABLE` and SQL Server's `SNAPSHOT` are snapshot isolation and a
 **NOT for:**
 - One row read, changed in code and saved back, where the later save discards the earlier one — see `optimistic-concurrency-and-lost-updates`. That is a lost update on a shared row; write skew is two different rows
 - Mutual exclusion over something the database does not own, such as a file, a bucket or a call to another service — see `distributed-locking-and-leases`
+- Deadlocks between writers that lock the same rows in different orders, lock waits, and hot rows — see `lock-contention-and-deadlocks`. This skill keeps the retry for `40P01`; that one is about not causing it
 - One request applied twice because it was retried or redelivered — see `idempotency-and-exactly-once`
 - A rule that spans two services or two databases — see `distributed-data-consistency`. Isolation ends at the database boundary
 - How balances and entries are modelled — see `money-movement-correctness`. This skill makes the rule hold under concurrency once it is modelled
