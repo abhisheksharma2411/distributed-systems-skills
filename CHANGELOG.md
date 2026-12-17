@@ -9,6 +9,33 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `lock-contention-and-deadlocks`** ([#16]). Lock problems never
+  show up with one connection. Two transfers lock the same two wallets in
+  opposite order and one dies with `40P01` after both waited a second. A
+  "metadata-only" `ALTER TABLE` waits for `ACCESS EXCLUSIVE` behind a long
+  export, and every query that arrives after it waits too. A row that every
+  transaction updates, or a lock held across a network call, makes workers
+  take turns, so adding pods adds waiters. The skill finds the blocker in
+  `pg_stat_activity` and the lock logs, takes row locks in one global
+  order, keeps external calls out of locked transactions and the contended
+  row last, bounds every wait with `lock_timeout` and
+  `idle_in_transaction_session_timeout`, gives DDL a lock timeout and a
+  retry, checks that `CREATE INDEX CONCURRENTLY` left a valid index, splits
+  or removes hot rows, uses `FOR NO KEY UPDATE` so parent locks do not block
+  foreign-key inserts, claims jobs with `SKIP LOCKED`, and rolls back
+  explicitly after a MySQL `1205`, which only undoes the statement.
+  `transaction-isolation-and-write-skew` and `data-migration-and-backfill`
+  gain hand-off lines pointing here.
+
+  The fixture is a payments platform on Postgres 16 with seven incidents:
+  month-end deadlocks on opposite transfers, a deadlock retry inside an
+  aborted transaction, an eleven-minute outage from adding a nullable column
+  during the finance export, capture throughput capped by the platform fee
+  row held across a fraud call, charge inserts blocked by a settlement's
+  `FOR UPDATE` on the merchant, payout workers queued on one job row, and an
+  invalid index left by a cancelled concurrent build that `IF NOT EXISTS`
+  then skipped.
+
 - **Skill: `backup-and-point-in-time-recovery`** ([#16]). A green backup
   job says files were written, not that they can be restored, how long that
   takes, or how far back they go. And a restore rewinds one database while
