@@ -27,6 +27,7 @@ The framing that makes the rest follow: you cannot have exactly-once delivery, s
 - Deciding retry counts and backoff for an outbound call — see `resilience-patterns`; this skill covers the broker's redelivery, not your client's
 - Coordinating a singleton consumer or a leader — see `distributed-locking-and-leases`
 - The shutdown sequence on a deploy: getting the signal to the process, releasing prefetched messages, the grace-period budget — see `graceful-shutdown-and-draining`. This skill decides what an unacked message means
+- Where a change-data topic's events come from: replication slots, snapshots, slots lost on failover, delete and placeholder events — see `change-data-capture-and-replication-slots`. This skill covers consuming the topic
 - Broker capacity, partition counts, and throughput tuning — performance, not correctness
 - Whether the broker keeps a message it acknowledged to the *producer* (acks, in-sync replicas, unclean leader election) — see `write-durability-and-acknowledgement`
 

@@ -1,0 +1,11 @@
+groups:
+  - name: cdc
+    rules:
+      - alert: KafkaConnectWorkerDown
+        expr: up{job="kafka-connect"} == 0
+        for: 5m
+      - alert: DebeziumConnectorRestarting
+        expr: increase(kafka_connect_connector_restart_total[15m]) > 3
+      - alert: PostgresDiskAlmostFull
+        expr: node_filesystem_avail_bytes{mountpoint="/var/lib/postgresql"} / node_filesystem_size_bytes{mountpoint="/var/lib/postgresql"} < 0.05
+        for: 10m
