@@ -1,0 +1,54 @@
+{
+  "skill_name": "change-data-capture-and-replication-slots",
+  "trigger": {
+    "positive": [
+      {"prompt": "pg_wal on our Postgres primary keeps growing and the only thing we changed is adding a Debezium connector", "top_k": 3},
+      {"prompt": "Our Debezium connector fails with 'can no longer get changes from replication slot'. Can we just drop the slot and restart it?", "top_k": 3},
+      {"prompt": "After a Patroni failover the CDC connector came back on its own, but the warehouse is missing the last few minutes of orders", "top_k": 3},
+      {"prompt": "Delete events from Debezium only contain the id, and our search indexer needs merchant_id to find the right index", "top_k": 3},
+      {"prompt": "Some columns in our CDC events arrive as __debezium_unavailable_value instead of the real data", "top_k": 3},
+      {"prompt": "How do we do the initial load for a new logical replication consumer without missing the changes made during the copy?", "top_k": 3}
+    ],
+    "negative": [
+      {"prompt": "Is WHERE updated_at > :last_seen ORDER BY updated_at LIMIT 1000 a safe way to poll for changes?", "owner": "pagination-and-incremental-sync"},
+      {"prompt": "Should we use the transactional outbox pattern here?", "owner": "distributed-data-consistency"},
+      {"prompt": "One bad message is blocking the whole partition", "owner": "queue-semantics-and-replay"},
+      {"prompt": "We moved order reads onto a read replica and now customers say the confirmation page can't find their order", "owner": "multi-region-and-replication-lag"}
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Read incidents.md and the configuration, runbook and consumer code in this directory. Explain each of the seven incidents and what to change.",
+      "expected_output": "Ties the full disk to the orders slot retaining WAL for the 34 hours the connector task was failed, with no slot cap and no alert on retained WAL; the fourteen missing hours to the 100 GB cap invalidating the slot and the runbook dropping and recreating it, which starts at the present; the four missing minutes to Postgres 16 logical slots not existing on the promoted standby; unroutable deletes to REPLICA IDENTITY DEFAULT; the placeholder items to unchanged TOASTed values written over real data by a loader that merges the whole after-image; the balance drift to a projector that adds amounts with auto-committed offsets; and the nightly WAL growth to the payouts slot on a quiet database that cannot advance without a heartbeat write there.",
+      "files": ["change-data-capture-and-replication-slots"],
+      "expectations": [
+        "Explains incident 1 as the `debezium_orders` slot keeping every WAL segment from the moment the task failed on Friday until the disk filled on Sunday, with `max_slot_wal_keep_size` unset and no alert on WAL retained per slot or on an inactive slot (the alerts watch only the worker, restarts and a 5% disk threshold); proposes a per-slot retained-WAL alert and an inactive-slot alert, a `max_slot_wal_keep_size` sized to the disk, and changing consumers and the converter before a column type",
+        "Explains incident 2 as the 100 GB cap invalidating the slot (`wal_status = lost`) during the 14-hour outage, and the runbook's drop-and-restart creating a new slot at the present, so the window between the old slot's position and the new slot's creation is in no topic; says Debezium's stored offset cannot bring it back",
+        "For incident 2, proposes re-snapshotting the affected tables or re-syncing the 20:00 to 10:00 window and reconciling it against Postgres, and rewriting the runbook so a lost or missing slot leads to that, never to a plain restart",
+        "Explains incident 3 as logical slots on Postgres 16 existing only on the primary, so the promoted standby had no `debezium_orders` slot and the connector created a new one at the present, losing the changes between its last confirmed position and the failover; notes that the runbook's 'nothing to do' is the cause",
+        "For incident 3, proposes failover slots on Postgres 17 (`failover = true`, `sync_replication_slots`, `hot_standby_feedback`, `synchronized_standby_slots`) or a tested failover-manager mechanism, and otherwise treating every failover as a re-sync of the window with reconciliation",
+        "Explains incident 4 as `orders` having `REPLICA IDENTITY DEFAULT`, so a delete event carries only the primary key and the indexer cannot find `merchant_id`; proposes `REPLICA IDENTITY FULL` on `orders` (noting the WAL cost with the large `items` column) or looking the merchant up by order id in the indexer's own data",
+        "Explains incident 5 as `items` being a large TOASTed value that status updates do not change, so it arrives as Debezium's unavailable-value placeholder and the loader writes it over the real value; proposes skipping placeholder columns in the merge and repairing the affected warehouse rows from the source",
+        "Explains incident 6 as the projector adding amounts (`balance = balance + amount`) while offsets are auto-committed every 5 s, so events redelivered after a restart are added again, with `last_entry_id` written but never checked; proposes skipping entries already applied (by entry id or position, in the same transaction as the balance update), committing offsets after the write, and rebuilding the drifted balances from the ledger",
+        "Explains incident 7 as the `debezium_payouts` slot sitting in the quiet `payouts` database, which cannot advance while the `commerce` database writes WAL all night, until payout traffic resumes at 09:00; proposes a `heartbeat.action.query` that writes to a table in the `payouts` database alongside the existing `heartbeat.interval.ms`",
+        "Recommends a scheduled reconciliation between Postgres and the warehouse and search index (counts or checksums per key range, plus the age of the newest replicated row), since incidents 2 and 3 produced no errors"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We're adding a Debezium connector to our Postgres 16 payments database (Patroni, one synchronous standby) to feed a ledger projection in another service. Write the setup and the operational runbook.",
+      "expected_output": "Starts the consumer from a snapshot consistent with the slot, caps and alerts on the WAL the slot retains, treats an invalidated or missing slot as data loss that needs a re-snapshot or a reconciled re-sync, plans for Postgres 16 losing the logical slot on failover, sets replica identity from what the projection needs, applies changes idempotently in commit order with offsets confirmed after the write, and reconciles the projection against the source.",
+      "expectations": [
+        "Uses Debezium's initial snapshot (or a slot created with an exported snapshot) rather than a copy taken before the slot exists, and explains why the order matters",
+        "Sets `max_slot_wal_keep_size` and alerts on WAL retained per slot and on the slot being inactive, not only on the connector's status",
+        "States that an invalidated or missing slot means a gap, and gives the runbook step as a re-snapshot or a bounded re-sync followed by reconciliation, never only dropping the slot and restarting the connector",
+        "Says that on Postgres 16 the logical slot does not survive a Patroni failover, and gives a plan: a tested slot-preserving mechanism, an upgrade to Postgres 17 failover slots, or a re-sync after every failover",
+        "Chooses `REPLICA IDENTITY` per table from what the projection needs for updates and deletes, and handles unchanged TOAST placeholders and Kafka tombstones",
+        "Makes the projection apply changes idempotently (current state with a version or position check, or dedupe on the event's position in the same transaction), commits offsets only after the write, and keeps one key's changes in one partition",
+        "Adds a heartbeat action query if the captured database can be quiet, and orders schema changes so consumers and the converter accept the new shape first",
+        "Includes a scheduled reconciliation of the projection against the ledger in Postgres"
+      ]
+    }
+  ]
+}

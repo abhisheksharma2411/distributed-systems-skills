@@ -32,6 +32,7 @@ Two reads look too simple to get wrong: "give me the next page" and "give me wha
 - Routing a read to a replica and read-your-writes — see `multi-region-and-replication-lag`
 - Publishing changes reliably from the writer's side (outbox, dual writes) — see `distributed-data-consistency`. A commit-ordered outbox is the best input this skill can have
 - Consuming a broker topic, offsets and acks — see `queue-semantics-and-replay`
+- Running the commit-ordered feed from step 3 — replication slots, the snapshot handoff, WAL retention, failover and what change events contain — see `change-data-capture-and-replication-slots`
 - Claiming the window a scheduled sync run covers, overlap between runs and missed runs — see `scheduled-jobs-and-distributed-cron`
 - A one-off backfill during a schema change — see `data-migration-and-backfill`
 - Recovering webhooks missed during downtime — see `webhook-delivery-and-consumption`

@@ -1,0 +1,21 @@
+{
+  "name": "orders",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "commerce-primary.db.internal",
+    "database.port": "5432",
+    "database.dbname": "commerce",
+    "database.user": "debezium",
+    "plugin.name": "pgoutput",
+    "slot.name": "debezium_orders",
+    "publication.name": "debezium_orders",
+    "publication.autocreate.mode": "disabled",
+    "topic.prefix": "commerce",
+    "table.include.list": "public.orders,public.payments,public.ledger_entries",
+    "snapshot.mode": "initial",
+    "heartbeat.interval.ms": "60000",
+    "key.converter": "io.confluent.connect.avro.AvroConverter",
+    "value.converter": "io.confluent.connect.avro.AvroConverter",
+    "value.converter.schema.registry.url": "http://schema-registry:8081"
+  }
+}

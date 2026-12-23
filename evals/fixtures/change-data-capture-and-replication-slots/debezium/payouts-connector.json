@@ -1,0 +1,17 @@
+{
+  "name": "payouts",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "commerce-primary.db.internal",
+    "database.port": "5432",
+    "database.dbname": "payouts",
+    "database.user": "debezium",
+    "plugin.name": "pgoutput",
+    "slot.name": "debezium_payouts",
+    "publication.name": "debezium_payouts",
+    "topic.prefix": "payouts",
+    "table.include.list": "public.payouts",
+    "snapshot.mode": "initial",
+    "heartbeat.interval.ms": "60000"
+  }
+}

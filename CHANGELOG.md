@@ -9,6 +9,32 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `change-data-capture-and-replication-slots`** ([#16]). CDC fixes
+  the changes a poller misses and brings three failures of its own. A
+  replication slot keeps every WAL segment its consumer has not confirmed,
+  so a connector that fails on a Friday fills the primary's disk by Sunday.
+  A slot that is invalidated, recreated, or missing on a promoted standby
+  starts at the present, and the hours in between are missing downstream
+  with no error. And with Postgres defaults a delete carries only the key
+  and an unchanged large column arrives as a placeholder. The skill starts
+  from a snapshot that meets the slot, budgets and alerts on retained WAL,
+  treats `max_slot_wal_keep_size` invalidation and failover as data loss
+  that needs a re-snapshot or a reconciled re-sync, uses Postgres 17
+  failover slots where it can, chooses replica identity per consumer,
+  handles placeholders and tombstones, checkpoints on commit positions and
+  applies state instead of deltas, orders schema changes against the
+  stream, and reconciles every copy against the source.
+  `pagination-and-incremental-sync` and `queue-semantics-and-replay` gain
+  hand-off lines pointing here.
+
+  The fixture is a commerce platform on Postgres 16 and Debezium with seven
+  incidents: a full disk behind a connector that failed on a type change,
+  fourteen hours lost after a capped slot was invalidated and the runbook
+  recreated it, four minutes lost in a Patroni failover, deletes the search
+  indexer cannot route, line items overwritten by the unavailable-value
+  placeholder, merchant balances that drift up on every restart, and WAL
+  that grows every night behind a slot on a quiet database.
+
 - **Skill: `lock-contention-and-deadlocks`** ([#16]). Lock problems never
   show up with one connection. Two transfers lock the same two wallets in
   opposite order and one dies with `40P01` after both waited a second. A
