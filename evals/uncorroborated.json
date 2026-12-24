@@ -41,11 +41,6 @@
   },
   {
     "skill": "data-migration-and-backfill",
-    "prompt": "Design the sharding key for a new events table",
-    "owner": "distributed-data-consistency"
-  },
-  {
-    "skill": "data-migration-and-backfill",
     "prompt": "Our nightly job charges some customers twice when it retries",
     "owner": "idempotency-and-exactly-once"
   },
