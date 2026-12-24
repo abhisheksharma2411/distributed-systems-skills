@@ -9,6 +9,28 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `sharding-and-resharding`** ([#16]). Sharding removes things one
+  database did without being asked: a unique index that covers every row,
+  transactions across any two rows, one place a row can be. The losses come
+  when the layout changes, because processes with an old map keep writing to
+  a shard that no longer owns the key, and those writes are acknowledged. The
+  skill picks the key from the transactions, routes through a fixed number of
+  logical buckets with the map kept as data, specifies one hash for every
+  service, rebuilds unique ids and values across shards, treats an operation
+  on two shards as two operations, pages and aggregates fan-outs correctly,
+  and moves a bucket with an ownership check inside the write transaction, so
+  that a stale router is refused instead of believed. It plans for a tenant
+  too big for any shard and checks on a schedule where every row lives.
+  `data-migration-and-backfill` and `distributed-data-consistency` gain
+  hand-off lines pointing here, and the sharding-key trigger that had no real
+  owner now has one.
+
+  The fixture is a marketplace on four Postgres 16 shards with seven
+  incidents: a job that routes with Python's `hash()`, a fifth shard added by
+  changing a constant, 248 orders lost in a tenant move, a warehouse merge on
+  ids that repeat per shard, one email on several accounts, a transfer cut in
+  half behind a muted alert, and back-office pages that skip orders.
+
 - **Skill: `change-data-capture-and-replication-slots`** ([#16]). CDC fixes
   the changes a poller misses and brings three failures of its own. A
   replication slot keeps every WAL segment its consumer has not confirmed,

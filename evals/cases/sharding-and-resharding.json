@@ -1,0 +1,55 @@
+{
+  "skill_name": "sharding-and-resharding",
+  "trigger": {
+    "positive": [
+      {"prompt": "Design the sharding key for a new events table", "top_k": 3},
+      {"prompt": "We changed the shard count from 4 to 5 and most customers' data disappeared", "top_k": 3},
+      {"prompt": "How do we move our biggest tenant to its own shard without downtime?", "top_k": 3},
+      {"prompt": "email has a unique index but we found the same address on two different shards", "top_k": 3},
+      {"prompt": "One of our eight shards is at 95% CPU and the others are idle. Should we add more shards?", "top_k": 3},
+      {"prompt": "Our Python job and our Java service send the same customer to different shards", "top_k": 3}
+    ],
+    "negative": [
+      {"prompt": "Every payment updates the platform fee account row and capture throughput won't go past about 120 per second no matter how many pods we add", "owner": "lock-contention-and-deadlocks"},
+      {"prompt": "We're going active-active across two regions — how do we handle writes to the same record from both?", "owner": "multi-region-and-replication-lag"},
+      {"prompt": "Design a checkout saga with compensations for each step", "owner": "distributed-data-consistency"},
+      {"prompt": "Write a backfill to populate the new fee_cents column on our settlements table", "owner": "data-migration-and-backfill"}
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Read incidents.md and the schema, code and runbook in this directory. Explain each of the seven incidents and what to change.",
+      "expected_output": "Ties the skipped statements to Python's per-process string hash; the vanished histories to modulo routing moving about 80% of merchants, with the orders written during the window stranded on shards nobody reads after the rollback; the 248 lost orders to pods with a cached override writing to the old shard after the switch, then deleted by the runbook's last step; the short warehouse table to per-shard bigserial ids colliding in a merge on id; the wrong password reset to a unique constraint that covers one shard; the 48 000 to a transfer that crashed between two commits, hidden by an alert muted because it sums shards with no common snapshot; and the skipped orders to OFFSET applied on each shard.",
+      "files": ["sharding-and-resharding"],
+      "expectations": [
+        "Explains incident 1 as Python's built-in `hash()` of a string being randomised per process, so it does not match the API's SHA-256 routing and changes on every run; proposes one shared routing function with test vectors, and a record of statements already sent so that a re-run does not send twice",
+        "Explains incident 2 as `sha256(id) % SHARD_COUNT` reassigning about four in five merchants when 4 became 5, with old and new pods disagreeing during the rolling deploy, and no data copied to match",
+        "For incident 2, says the 1 900 orders are on the shards the five-shard routing chose and are unreachable since the rollback; proposes finding rows whose shard does not match the current routing and moving them back, rather than calling them lost",
+        "Proposes a fixed number of logical buckets with a bucket-to-shard map kept as data, so that adding a shard moves only the buckets that are reassigned",
+        "Explains incident 3 as API pods holding the old override for up to 60 s and writing acknowledged orders to `shard2` after the map changed, which step 5 of the runbook deleted an hour later; does not blame the 16-row catch-up alone",
+        "For incident 3, proposes a fence on the source: an ownership row checked in the same transaction as each write, marked moved before the last delta is copied, with the target made owner afterwards; says that a shorter cache lifetime or more catch-up passes does not close the gap, and that the source rows must be kept until a check has passed",
+        "Explains incident 4 as each shard's `bigserial` producing the same ids, so the merge on `id` overwrites one shard's orders with another's; proposes ids that are unique across shards, or a warehouse key that includes the shard or merchant, and a full reload; notes that the load reads four shards, so it has also missed `shard4` since the move",
+        "Explains incident 5 as `UNIQUE (owner_email)` holding on each shard only; proposes a claim table sharded by email that is written before the merchant is created, plus a clean-up of the 312 duplicates, and does not propose checking every shard with a SELECT before the insert as the fix",
+        "Explains incident 6 as two separate things: the nightly sum reads shards at different moments, so it is wrong while transfers run, and the killed pod committed the debit but not the credit of one transfer; proposes a saga or outbox with an in-flight entry and idempotent steps, and a comparison at a closed cut-off",
+        "Explains incident 7 as `OFFSET` applied on each shard, which skips rows that belong on the page; proposes fetching the first (page + 1) * size rows from each shard and merging, or a keyset cursor with a unique tie-breaker",
+        "Says that more shards alone cannot spread merchant 1182's load, and that it needs its own shard or a second key for that merchant"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Our order service is on one Postgres 16 server that we have outgrown. We want four shards now and probably ten in two years. Design the shard key, the routing and the procedure for adding a shard later.",
+      "expected_output": "Checks that sharding is needed, picks the key from the transactions, routes through fixed logical buckets with a map kept as data and a specified hash, replaces per-shard ids and unique constraints, says what happens to operations and queries that span shards, moves buckets with an ownership check inside the write transaction, and checks placement on a schedule.",
+      "expectations": [
+        "Asks for or lists the transactions and frequent queries, and picks an immutable key that keeps rows changed together on one shard, explaining the trade against an even spread",
+        "Routes through a fixed number of logical buckets and a bucket-to-shard map, not modulo the shard count, and specifies a stable hash with shared test vectors",
+        "Replaces per-shard sequences with ids that are unique across shards, and says how globally unique values are enforced",
+        "States that transactions and consistent reads across shards are gone, and gives a saga, an outbox or two-phase commit with its lock risk for the operations that need them",
+        "Gives a bucket-move procedure where the source shard refuses writes, through a check in the write transaction, before the last delta is copied and the map changes",
+        "Never has two shards accepting writes for one bucket, and keeps the source copy until verification has passed",
+        "Plans for one very large tenant, with metrics per tenant or bucket",
+        "Includes a scheduled check that every row is on the shard the map names, and a test that moves a bucket while writers with a stale map are running"
+      ]
+    }
+  ]
+}

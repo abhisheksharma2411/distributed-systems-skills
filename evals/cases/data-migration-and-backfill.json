@@ -18,7 +18,7 @@
       },
       {
         "prompt": "Design the sharding key for a new events table",
-        "owner": "distributed-data-consistency"
+        "owner": "sharding-and-resharding"
       }
     ]
   },

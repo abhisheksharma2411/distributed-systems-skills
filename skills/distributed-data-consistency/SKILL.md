@@ -34,6 +34,7 @@ The uncomfortable part, and the reason this skill exists separately from the oth
 - Consuming from the broker once the event exists: ack placement, poison messages, DLQ replay — see `queue-semantics-and-replay`. This skill covers getting the event *published* at all
 - Deciding retry counts, timeouts and breakers for a cross-service call — see `resilience-patterns`
 - Mutual exclusion or leader election around a workflow — see `distributed-locking-and-leases`
+- Choosing a shard key so that an operation stays on one database, unique values across shards, and moving data between shards — see `sharding-and-resharding`. When an operation still spans two shards, the saga or outbox comes from here
 - Ledger-specific rules: double-entry, settlement, disputes. Those are their own domain
 
 ## Process
