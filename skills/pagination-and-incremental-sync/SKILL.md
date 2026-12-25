@@ -34,6 +34,7 @@ Two reads look too simple to get wrong: "give me the next page" and "give me wha
 - Consuming a broker topic, offsets and acks — see `queue-semantics-and-replay`
 - Running the commit-ordered feed from step 3 — replication slots, the snapshot handoff, WAL retention, failover and what change events contain — see `change-data-capture-and-replication-slots`
 - Claiming the window a scheduled sync run covers, overlap between runs and missed runs — see `scheduled-jobs-and-distributed-cron`
+- Totals by hour or day over events that arrive long after they happened — see `event-time-and-late-data`. This skill finds every changed row; that one decides which total the row belongs to
 - A one-off backfill during a schema change — see `data-migration-and-backfill`
 - Recovering webhooks missed during downtime — see `webhook-delivery-and-consumption`
 

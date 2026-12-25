@@ -95,7 +95,7 @@ This is what makes duplicate starts harmless: a second replica, the next morning
 - **Pass the period in.** Schedulers that know the scheduled time should hand it to the job (Airflow's logical date, a cloud scheduler's payload, an argument on the manual command). The manual re-run names the period it is re-running.
 - **Or continue from the last completed period.** Where the scheduler cannot tell the job its scheduled time, as with a plain Kubernetes `CronJob`, the next period is the one after the newest `done` row in `job_runs`. A job that was down for two days then finds two periods to do, which is what step 5 decides about.
 - **Windows are half-open and come from the record, not the clock.** For "since the last run", process `[last_window_end, cutoff)` and store `cutoff` as the new end. `now() - interval '1 hour'` leaves a gap whenever a run starts late and an overlap whenever it starts early.
-- **Leave room for late data.** Set `cutoff` a margin behind now (the settlement file lands up to 20 minutes after the hour, the replica lags by a minute), or records written late into a closed window are never picked up.
+- **Leave room for late data.** Set `cutoff` a margin behind now (the settlement file lands up to 20 minutes after the hour, the replica lags by a minute), or records written late into a closed window are never picked up. A margin only covers delays shorter than itself. If events can arrive hours or days after they happened, use `event-time-and-late-data`.
 
 The zone a calendar period is cut in (a merchant's business day, a UTC day) is part of the period's definition. Write it down; daylight-saving behaviour is `clock-and-time-correctness`.
 
