@@ -9,6 +9,27 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `tenant-isolation-and-context-leaks`** ([#16]). Most leaks between
+  customers are not a missing filter. The filter is asked about the wrong tenant,
+  because the tenant was kept in something that outlives the request: a session
+  setting on a pooled connection, an unread answer, a thread, a cache entry. The
+  skill ends the setting with the transaction, checks which roles, views and
+  functions skip row-level security, says what PgBouncer's transaction mode does
+  to `SET`, throws away a connection whose exchange was interrupted, puts the
+  tenant in cache keys and values, carries it in jobs and retries, gives
+  cross-tenant work its own role, and says what each level of separation costs.
+  `caching-and-staleness` and `capacity-and-backpressure` gain hand-off lines
+  pointing here.
+
+  The fixture is an invoicing service behind PgBouncer with seven incidents:
+  dashboards that mix companies, a revenue chart that adds up everybody, a cached
+  invoice of another company, sessions swapped after a new timeout, retried
+  emails with someone else's invoices, an audit log that names one company, and a
+  statements job that finds nobody and reports success.
+
+  `references/tenant-isolation-demo.py` shows three of the leaks and their fixes
+  against a real Postgres. It is the first runnable reference in the pack.
+
 - **Skill: `sharding-and-resharding`** ([#16]). Sharding removes things one
   database did without being asked: a unique index that covers every row,
   transactions across any two rows, one place a row can be. The losses come
