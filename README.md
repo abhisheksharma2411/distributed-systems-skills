@@ -34,6 +34,7 @@ Most agent skill packs cover the development lifecycle — testing, review, refa
 | [`webhook-delivery-and-consumption`](skills/webhook-delivery-and-consumption/SKILL.md) | Signatures over the raw body and a replay window, store-then-ack, dedup on the event id, out-of-order events, backfill after downtime, and a sender that isolates slow subscribers and keeps one id per event | ✅ Ready |
 | [`graceful-shutdown-and-draining`](skills/graceful-shutdown-and-draining/SKILL.md) | Getting SIGTERM to the process, a routing delay before the listener closes, releasing prefetched work, a drain deadline, flushing buffers, grace-period arithmetic, resumable long work | ✅ Ready |
 | [`scheduled-jobs-and-distributed-cron`](skills/scheduled-jobs-and-distributed-cron/SKILL.md) | Every place a schedule fires, a claimed record per period, periods from the schedule rather than `now()`, resumable runs, overlap and misfire policy, missing-run alarms, safe manual re-runs | ✅ Ready |
+| [`tenant-isolation-and-context-leaks`](skills/tenant-isolation-and-context-leaks/SKILL.md) | A tenant setting that ends with the transaction, roles, views and functions that skip row-level security, PgBouncer transaction mode, connections returned with an unread answer, the tenant in cache keys and values, context variables across threads and tasks, jobs and retries that carry their tenant, a separate path for cross-tenant work, what each level of separation costs | ✅ Ready |
 | [`rate-limiting-and-quota-correctness`](skills/rate-limiting-and-quota-correctness/SKILL.md) | Shared counters, algorithm choice, fail-open vs fail-closed, quota vs throughput | ✅ Ready |
 | [`capacity-and-backpressure`](skills/capacity-and-backpressure/SKILL.md) | The binding constraint at saturation, fleet-wide connection arithmetic, headroom for a lost zone and autoscaling lag, bounded queues with a chosen overflow policy, pull-based pipelines, backlog drain time against retention | ✅ Ready |
 | [`secret-and-key-rotation`](skills/secret-and-key-rotation/SKILL.md) | Both sides of every credential, add-switch-retire phases gated on evidence, key ids, publishing public keys ahead of use, re-encryption before retiring, alternating database users, routine automated rotation | ✅ Ready |
@@ -74,6 +75,7 @@ Some material is worth carrying into a review on its own, separately from the sk
 | Reference | From | Use it for |
 |---|---|---|
 | [Idempotency review checklist](references/idempotency-checklist.md) | [`idempotency-and-exactly-once`](skills/idempotency-and-exactly-once/SKILL.md) | A pre-merge gate for any change with a retryable side effect. Paste into a PR description or review comment. |
+| [Tenant leak demo](references/tenant-isolation-demo.py) | [`tenant-isolation-and-context-leaks`](skills/tenant-isolation-and-context-leaks/SKILL.md) | A script that shows three leaks and their fixes against a real Postgres. Run it, or take its cases into your own tests. |
 
 ## Installation
 

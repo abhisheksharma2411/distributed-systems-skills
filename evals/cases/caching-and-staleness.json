@@ -19,6 +19,10 @@
       {
         "prompt": "We need to roll out a schema change without downtime",
         "owner": "data-migration-and-backfill"
+      },
+      {
+        "prompt": "A customer opened invoice 1042 and saw another company's invoice until the cache expired",
+        "owner": "tenant-isolation-and-context-leaks"
       }
     ]
   },

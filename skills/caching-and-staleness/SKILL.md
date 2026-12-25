@@ -21,7 +21,7 @@ The failure that follows is rarely slowness. It is a user who cannot see the rec
 - Reviewing a change that adds caching to an existing read path
 - Investigating a read-your-own-write failure, a thundering herd, or a permission or price change that did not take effect
 
-Not for: choosing a cache *technology*, tuning memory limits or eviction policies for capacity, or CPU-level memoization inside a single request where nothing can change underneath you.
+Not for: choosing a cache *technology*, tuning memory limits or eviction policies for capacity, or CPU-level memoization inside a single request where nothing can change underneath you. A cache that returned another customer's value is `tenant-isolation-and-context-leaks`: that one is about whose value it is, not how old.
 
 ## Process
 

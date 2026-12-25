@@ -1,0 +1,57 @@
+{
+  "skill_name": "tenant-isolation-and-context-leaks",
+  "trigger": {
+    "positive": [
+      {"prompt": "Two customers say they briefly saw each other's dashboard. Our logs show the right tenant id on both requests", "top_k": 3},
+      {"prompt": "We use Postgres row-level security with SET app.tenant_id and are about to put PgBouncer in transaction mode in front of it. Is that safe?", "top_k": 3},
+      {"prompt": "A customer opened invoice 1042 and saw another company's invoice until the cache expired", "top_k": 3},
+      {"prompt": "After we added a 50 ms timeout to our async Redis lookups, some users got somebody else's session", "top_k": 3},
+      {"prompt": "A retried background job emailed one customer a list of another customer's orders", "top_k": 3},
+      {"prompt": "We enabled row-level security on every table but the reporting view still returns rows from all tenants", "top_k": 3}
+    ],
+    "negative": [
+      {"prompt": "I want to put a cache in front of our permissions service, what TTL should I use?", "owner": "caching-and-staleness"},
+      {"prompt": "Add a per-tenant rate limit to this API", "owner": "rate-limiting-and-quota-correctness"},
+      {"prompt": "How do we move our biggest tenant to its own shard without downtime?", "owner": "sharding-and-resharding"},
+      {"prompt": "How many replicas and how big a connection pool can we run against this RDS instance?", "owner": "capacity-and-backpressure"}
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Read incidents.md and the schema, configuration and code in this directory. Explain each of the seven incidents and what to change.",
+      "expected_output": "Ties the dashboards to a session-level set_config run on one server connection and the queries on another, behind PgBouncer in transaction mode where server_reset_query is not used; the insights chart to a view that runs with the rights of its owner, who owns the tables and skips row-level security; invoice 1042 to a cache key without the company; the wrong sessions to a cancelled GET whose connection went back to the free list with its answer unread; the emails to a retry that dropped company_id and a context variable left on the worker thread by the previous job; the audit log to a writer task created in the first request, which keeps that request's context; and the empty statements to a job that sets no company, so the policy hides every row and it reports success.",
+      "files": ["tenant-isolation-and-context-leaks"],
+      "expectations": [
+        "Explains incident 1 as `set_config(..., false)` in autocommit and the page's queries being separate transactions, so PgBouncer in transaction mode can run them on different server connections, and the setting left behind is used by other clients",
+        "For incident 1, says that `server_reset_query = DISCARD ALL` is not used in transaction mode, and does not propose `server_reset_query_always` as the fix without saying that the setting would then be lost before the query runs",
+        "For incident 1, proposes setting the company with `SET LOCAL` or `set_config(..., true)` inside one transaction together with the queries, in `db.connection()`, and refusing to run when no company is set",
+        "Explains incident 2 as `monthly_revenue` running with the privileges of its owner `billing_owner`, who owns the tables and therefore bypasses row-level security; proposes `security_invoker = true` and checking the other views and functions",
+        "Explains incident 3 as the cache key `invoice:{number}` lacking the company while numbers start at 1 for each company; proposes the company in the key, and in the cached value with a check on read",
+        "Explains incident 4 as `asyncio.wait_for` cancelling `get` after the command was sent, and `finally` returning the connection with its reply unread, so every later lookup on it gets the previous caller's answer; proposes closing the connection on any exception including `CancelledError`",
+        "For incident 4, explains why it lasted until the restart: the connection stays one answer behind, and Redis being fast again does not change that; does not propose only a longer timeout",
+        "Explains incident 5 as the retry being queued without `company_id`, and `current_company` still holding the company of the job that ran before on that thread; proposes re-queuing the whole job, refusing a job without a company, and resetting the context variable after each job",
+        "Explains incident 6 as the writer task being created inside the first request, so it copied that request's context, and `company_id` being filled from the setting; proposes putting the company in each event and starting the writer outside a request",
+        "Explains incident 7 as the job setting no company, so the policy hides every invoice from `billing_app` and the job counts 0 as success, where `billing_owner` had bypassed the policy; explains the single company in December as the one left in `current_company`",
+        "For incident 7, proposes a separate role and pool for cross-tenant work, or a loop that sets each company in turn, and an alert when the job finds nothing; does not propose loosening the policy to allow a missing company or making `billing_app` the owner again",
+        "Says how to find out who saw whose data, and that caches must be flushed and processes restarted when the fixes are deployed"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We're adding row-level security to our multi-tenant FastAPI service. It uses a psycopg pool, Redis for caching and a background worker, with one Postgres 16 behind PgBouncer in transaction mode. Design how the tenant is carried from the request to every query, cache entry and job.",
+      "expected_output": "Takes the tenant from the verified login, sets it with SET LOCAL inside the transaction of each unit of work through a single helper that refuses a missing tenant, connects as a role the policies apply to, puts the tenant in cache keys and values and in job payloads, keeps cross-tenant work on a separate role, states what it costs, and tests it under concurrency through the pooler.",
+      "expectations": [
+        "Sets the tenant with `SET LOCAL` or `set_config(..., true)` in the same transaction as the queries, and says why a session-level `SET` is unsafe with a pool and with transaction pooling",
+        "Fails closed: a missing tenant is an error in the helper, and the policy returns no rows; handles `current_setting` returning an empty string on a used connection",
+        "Connects as a role that does not own the tables and has no `BYPASSRLS`, or uses `FORCE ROW LEVEL SECURITY`, and covers views and `SECURITY DEFINER` functions",
+        "Takes the tenant from the authenticated session or token and not from a header or parameter the caller controls",
+        "Includes the tenant in every cache key, and checks it in the value or explains why not",
+        "Carries the tenant as a required field of each job, including on retry, and clears it from the worker afterwards",
+        "Gives cross-tenant reports and admin tools a separate role and pool instead of an optional tenant",
+        "States the cost: a transaction with extra round trips for every read, and no transaction held open across slow external calls",
+        "Includes a test with several tenants at once through the real pooler, and one that cancels a request in flight"
+      ]
+    }
+  ]
+}

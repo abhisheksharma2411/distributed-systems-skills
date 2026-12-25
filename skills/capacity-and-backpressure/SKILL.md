@@ -63,7 +63,7 @@ max pods (maxReplicas, plus deploy surge)
 - Postgres defaults to `max_connections = 100` with 3 reserved for superusers. RDS derives it from instance memory. Each connection is a backend process, so raising the limit costs memory.
 - SQLAlchemy's `QueuePool` defaults to `pool_size=5, max_overflow=10`, so 15 per process. `max_overflow=-1` removes the ceiling, and no fleet sum holds.
 - A Kubernetes rolling update adds `maxSurge` pods (25% by default) while the old ones still hold their connections. Blue-green holds two full fleets.
-- When the sum does not fit, put a pooler such as PgBouncer in transaction mode in front of the database, or lower the per-process pool. Do not raise `maxReplicas` past what the sum allows.
+- When the sum does not fit, put a pooler such as PgBouncer in transaction mode in front of the database, or lower the per-process pool. If the application uses `SET`, `SET ROLE` or `search_path`, read `tenant-isolation-and-context-leaks` first, because transaction mode mixes those up between clients. Do not raise `maxReplicas` past what the sum allows.
 
 ### 3. Plan for the failure case, not the average
 
