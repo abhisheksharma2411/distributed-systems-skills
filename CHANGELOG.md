@@ -9,6 +9,22 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `event-time-and-late-data`** ([#16]). An event has the time it happened
+  and the time it arrived, and a job that asks for "the last hour" by the first
+  one never counts what arrives later. The skill picks rows by arrival and
+  recomputes the hours they belong to, keeps one wrong clock from moving
+  everybody, says what each streaming API does with late elements by default,
+  gives every partition its own watermark, makes corrections overwrite and not
+  add up, decides when a period is final, and builds local days from buckets that
+  fit them. `scheduled-jobs-and-distributed-cron` and
+  `pagination-and-incremental-sync` gain hand-off lines pointing here.
+
+  The fixture is a building energy platform with a Postgres rollup and a Flink
+  2.3 job, and seven incidents: hours that stay a few percent low, a rollup
+  stopped by one meter's clock, wrong days in India, windows that wait for a
+  factory to open, a chart ten times too high, a replay that lost readings, and
+  invoices that changed after they were paid.
+
 - **Skill: `tenant-isolation-and-context-leaks`** ([#16]). Most leaks between
   customers are not a missing filter. The filter is asked about the wrong tenant,
   because the tenant was kept in something that outlives the request: a session

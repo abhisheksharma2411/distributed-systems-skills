@@ -12,7 +12,8 @@
       {"prompt": "Add a lock so this nightly job can't run on two replicas at once", "owner": "distributed-locking-and-leases"},
       {"prompt": "A nightly job ran twice in March and not at all in October. What did we get wrong?", "owner": "clock-and-time-correctness"},
       {"prompt": "Write a backfill to populate the new fee_cents column on our settlements table", "owner": "data-migration-and-backfill"},
-      {"prompt": "What should we alert on for our outbox and our nightly reconciliation job?", "owner": "observability-for-correctness"}
+      {"prompt": "What should we alert on for our outbox and our nightly reconciliation job?", "owner": "observability-for-correctness"},
+      {"prompt": "Our hourly revenue rollup is about 5% below the raw events and re-running the job doesn't change it", "owner": "event-time-and-late-data"}
     ]
   },
   "evals": [

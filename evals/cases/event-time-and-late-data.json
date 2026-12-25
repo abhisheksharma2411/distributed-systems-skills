@@ -1,0 +1,57 @@
+{
+  "skill_name": "event-time-and-late-data",
+  "trigger": {
+    "positive": [
+      {"prompt": "Our hourly revenue rollup is about 5% below the raw events and re-running the job doesn't change it", "top_k": 3},
+      {"prompt": "Our Flink job counts fewer events than the warehouse does for the same hour and there are no errors", "top_k": 3},
+      {"prompt": "Windows in our streaming job stop firing at night and then all come out at once in the morning", "top_k": 3},
+      {"prompt": "After we set allowedLateness the totals in the downstream table are several times too high", "top_k": 3},
+      {"prompt": "One device sent an event dated 2031 and since then our aggregation hasn't produced anything", "top_k": 3},
+      {"prompt": "Phones upload events days after they happened. How should our daily report handle that?", "top_k": 3}
+    ],
+    "negative": [
+      {"prompt": "Is WHERE updated_at > :last_seen ORDER BY updated_at LIMIT 1000 a safe way to poll for changes?", "owner": "pagination-and-incremental-sync"},
+      {"prompt": "A nightly job ran twice in March and not at all in October. What did we get wrong?", "owner": "clock-and-time-correctness"},
+      {"prompt": "What should happen to the scheduled runs we missed while the cluster was down?", "owner": "scheduled-jobs-and-distributed-cron"},
+      {"prompt": "We need to replay our dead-letter queue, what should we watch out for?", "owner": "queue-semantics-and-replay"}
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Read incidents.md and the schema, SQL, Python and Java in this directory. Explain each of the seven incidents and what to change.",
+      "expected_output": "Ties the low hourly totals to a job that starts from the newest hour by the meters' own time, so readings that arrive for older hours are never counted; the stop on 9 November to one reading from a wrong clock becoming max(hour); the Indian days to UTC hours that straddle a local midnight at half past; the silent nights to a quiet partition holding the watermark back; the chart to allowedLateness firing each window again into a table that only inserts, with readings later than 30 minutes still dropped; the replay to one watermark for all partitions of a subtask; and the changed invoices to invoices that are computed again from live data.",
+      "files": ["event-time-and-late-data"],
+      "expectations": [
+        "Explains incident 1 as `hourly.py` reading only from `max(hour)` on by `measured_at`, so readings that a meter sends hours or days later belong to hours that are never computed again; explains why running it again changes nothing",
+        "For incident 1, proposes choosing rows by `received_at` and recomputing every hour they touch with an upsert that replaces the total; does not propose a fixed waiting time as the whole fix",
+        "Explains incident 2 as one reading with `measured_at` far in the future setting `max(hour)`, so every later run starts there; proposes a position in arrival time, setting aside readings dated later than `received_at` plus a small margin, and an alert that names the meter",
+        "Explains incident 3 as `daily_usage` being summed from UTC hours while Indian days start at 18:30 UTC, so half an hour of each midnight lands on the wrong day; proposes 15-minute buckets or the raw readings",
+        "Explains incident 4 as the quiet partition holding back the subtask's watermark so that no window can fire; proposes `withIdleness`, and says that readings from that partition can then be late when it wakes up",
+        "Explains the high minutes in incident 5 as `allowedLateness` firing the window again for each late reading while `load_minute.sql` inserts every result and the chart adds them; proposes an upsert on (building_id, minute)",
+        "Explains the low minutes in incident 5 as readings more than 30 minutes behind being dropped by default without an error; proposes `sideOutputLateData`, a metric or alert on dropped records, and correcting the numbers from the stored readings",
+        "Explains incident 6 as the watermark being assigned after the `map`, with `noWatermarks()` at the source, so one watermark covers all partitions a subtask reads and the fastest one makes the others late; proposes giving the strategy to `fromSource`",
+        "Explains incident 7 as the invoice being computed from `hourly_usage` on every request; proposes storing the invoice when it is sent, and putting later changes on the next invoice as a correction",
+        "Says that October needs restating with care: old and new totals kept, and the affected customers identified, instead of emptying the live table",
+        "Proposes a scheduled comparison of the rollups with the raw readings, and lateness percentiles per source"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We collect events from a mobile app that works offline. Design the pipeline that produces hourly and daily active-minute totals per customer, with a dashboard that is at most five minutes behind and a monthly bill. We have Postgres 16 and can run Flink.",
+      "expected_output": "Stores event time and arrival time, measures lateness first, gives provisional numbers quickly and correct ones from a rollup chosen by arrival and recomputed by event time, says where late stream elements go, makes sinks overwrite, handles future clocks and idle partitions, uses buckets that fit local days, and closes the billing month with corrections in the next one.",
+      "expectations": [
+        "Stores both the event's own time and the arrival time, and says which one each number uses",
+        "Asks for or measures the distribution of lateness per source before choosing a watermark delay, a lateness limit or a closing date",
+        "Selects rows by arrival time and recomputes the affected hours and days, with an upsert that replaces the total",
+        "States what the stream does with elements behind the watermark, names the default for the API it uses, and sends them to a late output or leaves them to the batch correction",
+        "Makes the dashboard table an upsert by key and window, and shows recent numbers as provisional",
+        "Handles a device clock in the future so that it cannot advance the watermark or the job's position, and a quiet partition so that it cannot stop the windows",
+        "Computes days in the customer's time zone from buckets small enough for zones with half-hour offsets",
+        "Defines when a month is closed for billing, and puts later events in the next bill as corrections instead of changing the sent one",
+        "Names the costs: delay, state, and rewrites of old buckets",
+        "Includes a regular comparison of totals with the raw events, and a test that feeds late events in arrival order"
+      ]
+    }
+  ]
+}
