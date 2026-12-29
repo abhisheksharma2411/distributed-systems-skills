@@ -33,6 +33,7 @@ The second half is backpressure. Between every two stages there is a queue, whet
 - Timeouts, retries, circuit breakers and bulkheads around one slow dependency — see `resilience-patterns`. That skill protects a caller from a dependency; this one checks that the fleet as a whole fits what it depends on
 - Enforcing a limit a tenant was promised — see `rate-limiting-and-quota-correctness`. A limiter enforces a number; this skill is where the number comes from
 - Ack placement and what a redelivered message means — see `queue-semantics-and-replay`. Step 4 says where a bounded buffer sits; that skill says when its contents may be acknowledged
+- New replicas that get no traffic, or a balancer that prefers a broken one — see `health-checks-and-load-balancing`
 - Stopping a process without losing its work during scale-in — see `graceful-shutdown-and-draining`
 - Making code faster. Profiling and query tuning belong to `performance-optimization`; this skill is about how much of the fleet's capacity is needed, and where it runs out
 

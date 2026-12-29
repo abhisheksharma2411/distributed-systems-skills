@@ -1,0 +1,95 @@
+{
+  "skill_name": "health-checks-and-load-balancing",
+  "trigger": {
+    "positive": [
+      {
+        "prompt": "Our database failed over for 40 seconds and Kubernetes restarted every single pod",
+        "top_k": 3
+      },
+      {
+        "prompt": "What should our liveness and readiness probes check?",
+        "top_k": 3
+      },
+      {
+        "prompt": "We scaled our gRPC service from 4 to 12 pods and the new pods get no traffic",
+        "top_k": 3
+      },
+      {
+        "prompt": "One bad pod out of twelve is causing half of all errors, how is that possible?",
+        "top_k": 3
+      },
+      {
+        "prompt": "Pods get killed by failed liveness probes exactly when traffic is highest",
+        "top_k": 3
+      },
+      {
+        "prompt": "Some of our instances still talk to the old database host hours after the failover",
+        "top_k": 3
+      }
+    ],
+    "negative": [
+      {
+        "prompt": "Every time we deploy the API we get a burst of 502s from the load balancer",
+        "owner": "graceful-shutdown-and-draining"
+      },
+      {
+        "prompt": "One slow dependency took down our whole service, how do we stop that",
+        "owner": "resilience-patterns"
+      },
+      {
+        "prompt": "We run in three availability zones, but losing one took the whole service down",
+        "owner": "capacity-and-backpressure"
+      },
+      {
+        "prompt": "Write me a failover runbook for promoting our secondary region",
+        "owner": "multi-region-and-replication-lag"
+      },
+      {
+        "prompt": "Every dashboard was green for three weeks while records were silently getting stuck",
+        "owner": "observability-for-correctness"
+      }
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review the booking service and the manifests against incidents.md. Explain each of the seven incidents and what to change, and say what each health check should ask afterwards.",
+      "expected_output": "Maps the long outage to a liveness probe that asks the database, the 503s to a readiness check that includes the SMS provider, the error share of one pod to leastconn with an instance that fails fast and probes that cannot see it, the idle search pods to one HTTP/2 connection through a ClusterIP Service, the restarts under load to a health handler in the shared thread pool, the read-only pods to pooled connections that are kept for a week and a SELECT 1 that a replica answers, and the slow minute to a warm-up in the background while the pod is ready",
+      "files": [
+        "health-checks-and-load-balancing"
+      ],
+      "expectations": [
+        "Identifies that `/healthz` runs `check_dependencies`, so the database outage failed the liveness probe on all 12 pods and they restarted together (incident 1), and connects the length of the outage to the three minutes a pod needs to start",
+        "Proposes a liveness check that asks only the process, and says that a restart does not repair a dependency",
+        "Identifies that `sms.ping()` is part of readiness although only a night job sends reminders, so all pods left the Service (incident 2)",
+        "Says that a check of a dependency that all replicas share takes all of them out of traffic at once, and that a Kubernetes Service does not fail open",
+        "Explains why one pod of twelve got about half of the bookings: with `leastconn` an instance that fails at once always has the fewest open connections (incident 3)",
+        "Notes that no probe touches the local disk, and proposes ejection by real responses or an error rate per instance, not only one more probe",
+        "Identifies that the gRPC channel keeps one HTTP/2 connection to a ClusterIP Service, which chooses a pod per connection (incident 4), and that the deploy of booking helped because it opened new connections",
+        "Proposes a layer 7 proxy, client-side balancing over a headless Service with `round_robin`, or a maximum connection age on the search server",
+        "Identifies that `healthz` is a plain function and shares the 40 threads with slot searches that take seconds, so it can't answer within the default timeout of one second although the CPU is idle (incident 5)",
+        "Proposes to answer the liveness check on the event loop or a separate thread, and to give it a longer timeout and more failures than readiness",
+        "Identifies that connections live for up to a week and that the name is resolved only when one is opened, so three pods stayed on the old primary, which came back as a replica (incident 6)",
+        "Notes that `SELECT 1` succeeds on a replica, and proposes `target_session_attrs=read-write` or a role check, a lifetime of minutes, and discarding a connection after a read-only error",
+        "Identifies that `calendar_cache.load_all` runs in the background while `/ready` already succeeds (incident 7), and proposes readiness that waits for the warm-up plus a startup probe",
+        "Notes that `leastconn` sends a cold pod the most new requests, or proposes slow start",
+        "Lists tests that fail when a fix is removed, such as blocking the database under load, one instance that fails every request, scaling out under load, and an old primary that comes back read-only"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We are moving our pharmacy ordering API to Kubernetes. It needs Postgres and Redis, calls a gRPC pricing service, and sends mails through an external provider. Which probes should it have, what should they check, and how should the traffic be balanced?",
+      "expected_output": "A liveness probe on the process only, a readiness probe on what is local to the pod including the warm-up, a startup probe, no optional or shared dependency without a stated reason, checks answered outside the work queue, request level balancing or connection age for gRPC, ejection of failing instances, a maximum lifetime for pooled connections with a role check for Postgres, and tests that break each of these",
+      "expectations": [
+        "Keeps Postgres, Redis, pricing and mail out of the liveness probe",
+        "Decides for each dependency if it belongs in readiness by asking whether another replica would be better, and leaves mail out",
+        "Says what happens on Kubernetes when all pods are unready",
+        "Adds a startup probe or an equivalent for a slow start, and makes readiness wait for the warm-up",
+        "Answers health checks outside the request thread pool or queue",
+        "Balances the gRPC calls per request, in the client or in a proxy, or limits the connection age",
+        "Sets a maximum lifetime for database connections and checks that a connection is to the primary",
+        "Proposes ejection of failing instances, or an alert on the error rate per instance"
+      ]
+    }
+  ]
+}
