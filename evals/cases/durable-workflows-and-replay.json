@@ -1,0 +1,94 @@
+{
+  "skill_name": "durable-workflows-and-replay",
+  "trigger": {
+    "positive": [
+      {
+        "prompt": "We added a step to our Temporal workflow and now a lot of old executions just sit there in Running",
+        "top_k": 3
+      },
+      {
+        "prompt": "How do we change this workflow's code while thousands of executions are still in flight?",
+        "top_k": 3
+      },
+      {
+        "prompt": "Our payment activity timed out, got retried, and the customer was charged twice",
+        "top_k": 3
+      },
+      {
+        "prompt": "Is it safe to reset these stuck workflows to the beginning?",
+        "top_k": 3
+      },
+      {
+        "prompt": "What should the idempotency key be for an activity that sends money?",
+        "top_k": 3
+      },
+      {
+        "prompt": "Our long-running workflow loses signals after continue-as-new",
+        "top_k": 3
+      }
+    ],
+    "negative": [
+      {
+        "prompt": "Design a checkout saga with compensations for each step",
+        "owner": "distributed-data-consistency"
+      },
+      {
+        "prompt": "How do we rebuild a projection from the event store without taking the read side down?",
+        "owner": "event-sourcing-and-projections"
+      },
+      {
+        "prompt": "Our worker pods always sit in Terminating for exactly 30 seconds before they get killed",
+        "owner": "graceful-shutdown-and-draining"
+      },
+      {
+        "prompt": "Our nightly payout job paid some merchants twice after someone re-ran it by hand",
+        "owner": "scheduled-jobs-and-distributed-cron"
+      },
+      {
+        "prompt": "We're about to ramp a flag from 5% to 50%. What should we check first?",
+        "owner": "feature-flags-and-rollout-safety"
+      }
+    ]
+  },
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review the workflows, activities, API and replay test against incidents.md. Explain each of the eight incidents and what to change, and say how to get the affected projects right again without causing new payments.",
+      "expected_output": "Maps the 2% underpayment to a constant read in workflow code that a replay test cannot see, the stuck projects to a step added without a version, the double deposits to a reset with a key built from the run id, the repeated transfers to a timeout shorter than the bank's slowest success plus the attempt number in the key, the missing bonuses to a key from workflow id and activity id that repeats after continue-as-new, the lost timesheets to pending signals that are not handed over, the hanging project to a plain exception in workflow code, and the restarted projects to the default id reuse policy. Repairs by fixing the code first, without a reset where possible",
+      "files": [
+        "durable-workflows-and-replay"
+      ],
+      "expectations": [
+        "Identifies that `FEE_PERCENT` is a constant read in workflow code after the approval, so projects started at 10 percent are paid out with 12 (incident 1), and proposes to fix the fee in the workflow input or in a recorded step at the start",
+        "Says that a replay test passes for this change, because it compares the steps and not their arguments, and proposes a test that finishes an old workflow on the new code and checks the amount",
+        "Identifies that `check_sanctions` was added before `hold_deposit` without `workflow.patched` or worker versioning, so older histories no longer fit, the workflow task fails and is retried, and the workflow stays Running (incident 2)",
+        "Explains that the replay test stayed green because its histories are recorded by the same branch, and asks for histories of open production workflows",
+        "Proposes an alert on failing workflow tasks or on workflows without progress, because no workflow has failed",
+        "Says that the stuck projects continue by themselves when workers run code that fits their history, so no reset is needed",
+        "Identifies that `hold_deposit` uses `workflow_run_id` in its key and that a reset creates a new run, so the bank saw a new key (incident 3)",
+        "Identifies that `pay_freelancer` has a timeout of 10 seconds while a transfer can take up to 40, so a new attempt starts while the first is still going, and that `attempt` in the key makes each one a new transfer (incident 4)",
+        "Notes that the default activity retry policy has no limit on attempts, and proposes a limit or errors that are not retryable",
+        "Identifies that activity ids start again in each run after `continue_as_new` while the workflow id stays, so `pay_bonus` sends keys the bank already knows from the first page, and the rest is skipped without an error (incident 5)",
+        "Proposes keys from the business effect, such as deposit and project id, payout and project id, or bonus, quarter and freelancer, and not from the engine's ids",
+        "Identifies that `continue_as_new(client_id)` drops the timesheets in `self.pending` (incident 6), and proposes to pass them to the next run",
+        "Identifies that `ValueError` in workflow code fails the workflow task and not the workflow in Temporal's Python SDK (incident 7), and proposes `ApplicationError`, and to check the IBAN before the deposit is taken",
+        "Identifies that the default workflow id reuse policy allows a new start after the first execution has closed (incident 8), and proposes `REJECT_DUPLICATE` plus a check of the own table, because the policy only knows executions that are still retained",
+        "Warns that changing the key scheme makes effects that were done under the old keys unknown, so they must be looked up at the bank before any reset or repeated payment"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We want to build equipment rentals on a workflow engine: take a deposit, wait until the item is back (days to months), charge for damage, return the rest. What do we have to get right so that deploys and retries don't cost us money?",
+      "expected_output": "A design that takes rates and terms as recorded input, versions running workflows by pinning or patching, replays histories of open production workflows in CI and tests amounts on an old workflow, uses business keys for deposit, charge and refund, sets timeouts above the slowest success with bounded retries, ends in a business failure instead of a stuck workflow, alerts on workflows without progress, and sets the id policy on purpose",
+      "expectations": [
+        "Records the agreed deposit, rates and terms in the workflow's input or a first step, not in constants or configuration read by workflow code",
+        "Says how a change of the steps is deployed while rentals of several months are open, by patching or by keeping the old version running, and why pinning alone is hard for months",
+        "Asks for a replay test with histories of open production workflows, and says that it does not check values",
+        "Gives the deposit, the damage charge and the refund each a key made from the rental and the effect, and not from run id, activity id or attempt",
+        "Sets step timeouts above the slowest success of the payment provider and limits retries",
+        "Alerts on workflows that make no progress, not only on failed ones",
+        "Chooses what happens when the same rental id is started again after the first has finished"
+      ]
+    }
+  ]
+}
