@@ -9,6 +9,24 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `durable-workflows-and-replay`** ([#16]). A workflow engine runs your code
+  again on a recorded history, so a deploy also changes the workflows that already
+  run, and a step whose record was lost runs again. Neither shows as a failure. The
+  skill keeps decisions in the history, sorts changes into those that break a running
+  workflow and those that change it silently, versions running workflows on five
+  engines, says what a replay test does not see, compares the ids an engine offers as
+  idempotency keys, sets timeouts for the slowest success, finds workflows that are
+  stuck and not failed, and repairs without paying again.
+  `distributed-data-consistency`, `graceful-shutdown-and-draining` and
+  `event-sourcing-and-projections` gain hand-off lines pointing here.
+
+  The fixture is a freelance marketplace on Temporal's Python SDK with eight
+  incidents: a lower payout than agreed with green tests, approved projects that are
+  never paid, deposits charged again by a reset, repeated transfers on a slow day,
+  bonuses for the first hundred only, lost timesheets, a project that hangs, and
+  finished projects that start again. All eight were reproduced with the fixture's own
+  code on a local Temporal server, and the fixes were run against the same histories.
+
 - **Skill: `event-time-and-late-data`** ([#16]). An event has the time it happened
   and the time it arrived, and a job that asks for "the last hour" by the first
   one never counts what arrives later. The skill picks rows by arrival and
