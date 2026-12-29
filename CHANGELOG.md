@@ -9,6 +9,23 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Skill: `health-checks-and-load-balancing`** ([#16]). A health check is a trigger:
+  something restarts an instance or takes it out of traffic because of the answer. The
+  skill asks what each check triggers and if that helps, keeps dependencies out of
+  liveness and shared ones out of readiness, says what happens when every instance is
+  unhealthy, answers checks outside the work queue, notices a broken instance from its
+  real answers, finds out if a balancer counts connections or requests, limits how
+  long a pool believes an address, and brings new instances in slowly.
+  `graceful-shutdown-and-draining`, `resilience-patterns` and
+  `capacity-and-backpressure` gain hand-off lines pointing here.
+
+  The fixture is a clinic booking service with seven incidents: a 40-second failover
+  that became a three-minute outage, a reminder provider that took the website down,
+  one bad pod with half of the traffic, eight idle gRPC pods, restarts under load, pods
+  that stayed on the old primary, and a slow minute after each deploy. The numbers in
+  the skill were measured with small servers on Node 25, and the length of the outage
+  comes from a simulation with the default probe settings of Kubernetes.
+
 - **Skill: `event-time-and-late-data`** ([#16]). An event has the time it happened
   and the time it arrived, and a job that asks for "the last hour" by the first
   one never counts what arrives later. The skill picks rows by arrival and

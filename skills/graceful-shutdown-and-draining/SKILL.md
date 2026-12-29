@@ -33,6 +33,7 @@ Because it happens on every rollout, a shutdown defect is not rare. It is a smal
 - Where the ack goes relative to the effect, poison messages and DLQ replay — see `queue-semantics-and-replay`. This skill sequences the consumer's shutdown; that one decides what an unacked message means
 - Making an effect safe to run twice when a kill lands after the effect and before its record — see `idempotency-and-exactly-once`. Shutdown handling narrows that window; it cannot close it, because `SIGKILL`, an OOM kill and a lost node give no notice
 - A scheduled job's period records and resumable runs — see `scheduled-jobs-and-distributed-cron`
+- What liveness and readiness should ask while the service is up, and how traffic reaches new instances — see `health-checks-and-load-balancing`
 - Timeouts, retries and load shedding while the service is up — see `resilience-patterns`
 - Old and new code running side by side during a rollout, against one schema — see `data-migration-and-backfill`; against one flag — see `feature-flags-and-rollout-safety`
 - Fencing a lease so a paused old holder cannot write — see `distributed-locking-and-leases`. This skill only releases the lease early

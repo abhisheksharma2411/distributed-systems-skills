@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: booking
+spec:
+  replicas: 12
+  selector:
+    matchLabels: {app: booking}
+  template:
+    metadata:
+      labels: {app: booking}
+    spec:
+      containers:
+        - name: booking
+          image: registry.internal/booking:2026.11.4
+          # One process. Its handlers are plain functions, so they share 40 threads.
+          command: ["uvicorn", "booking.main:app", "--host", "0.0.0.0", "--port", "8000"]
+          ports: [{containerPort: 8000}]
+          readinessProbe:
+            httpGet: {path: /ready, port: 8000}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8000}
+            initialDelaySeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: booking
+spec:
+  selector: {app: booking}
+  ports: [{port: 80, targetPort: 8000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: booking
+  annotations:
+    haproxy.org/load-balance: "leastconn"
+spec:
+  ingressClassName: haproxy
+  rules:
+    - host: booking.example.com
+      http:
+        paths:
+          - {path: /, pathType: Prefix, backend: {service: {name: booking, port: {number: 80}}}}
