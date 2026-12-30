@@ -33,6 +33,9 @@ jobs:
         # only meaningful once these hold.
         run: node --test scripts/validate-skills-test.js
 
+      - name: Effect ledger audit tests
+        run: node --test scripts/effect-ledger-audit-test.js
+
       - name: Validate skills (strict)
         # --strict promotes warnings to failures. The pack is warning-free today
         # and keeping it that way is cheaper than triaging a backlog later.

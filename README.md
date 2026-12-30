@@ -79,6 +79,7 @@ Some material is worth carrying into a review on its own, separately from the sk
 |---|---|---|
 | [Idempotency review checklist](references/idempotency-checklist.md) | [`idempotency-and-exactly-once`](skills/idempotency-and-exactly-once/SKILL.md) | A pre-merge gate for any change with a retryable side effect. Paste into a PR description or review comment. |
 | [Tenant leak demo](references/tenant-isolation-demo.py) | [`tenant-isolation-and-context-leaks`](skills/tenant-isolation-and-context-leaks/SKILL.md) | A script that shows three leaks and their fixes against a real Postgres. Run it, or take its cases into your own tests. |
+| [Effect ledger audit](references/effect-ledger-audit.js) | [`agent-tool-call-safety`](skills/agent-tool-call-safety/SKILL.md) | A script that compares a ledger of tool calls with an export from the provider, and reports effects that happened twice, calls recorded as failed that went through, and calls still unresolved. Needs only Node. |
 
 ## Installation
 
@@ -112,7 +113,7 @@ The format is deliberately compatible with [`addyosmani/agent-skills`](https://g
 
 ## Roadmap
 
-The skills above are the knowledge layer. The capability layer — an MCP server that inspects a running system for these properties rather than advising about them — is in progress: reading dedup stores, checking retry and timeout configuration, and replaying an effect ledger to answer *"did this agent double-charge anyone?"*
+The skills above are the knowledge layer. The capability layer — an MCP server that inspects a running system for these properties rather than advising about them — is in progress: reading dedup stores, checking retry and timeout configuration, and replaying an effect ledger to answer *"did this agent double-charge anyone?"* The last question can already be answered offline, from two exported files, with the [effect ledger audit](references/effect-ledger-audit.js).
 
 ## License
 

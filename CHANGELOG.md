@@ -9,6 +9,14 @@ Versions track the catalogue: a minor bump adds or materially reworks a skill.
 
 ### Added
 
+- **Tool: [`references/effect-ledger-audit.js`](references/effect-ledger-audit.js)**.
+  Answers "did this agent double-charge anyone?" from two files: the ledger of tool
+  calls and an export from the provider. It groups by run and intent, because a key
+  that changes on every attempt makes each attempt look unique. It also reports calls
+  recorded as failed that went through, unresolved calls, keys shared by two runs, and
+  effects the ledger never recorded. Input it cannot compare exits 2, so it is never
+  taken for a clean result. `agent-tool-call-safety` step 8 points to it.
+
 - **Skill: `health-checks-and-load-balancing`** ([#16]). A health check is a trigger:
   something restarts an instance or takes it out of traffic because of the answer. The
   skill asks what each check triggers and if that helps, keeps dependencies out of

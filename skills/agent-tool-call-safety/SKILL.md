@@ -134,6 +134,13 @@ WHERE run_id = 'ticket-48213' ORDER BY created_at;
 
 A row stuck in `unknown` is a call that started and never reported back. That is the list to reconcile against the provider, and nothing in the transcript can produce it.
 
+The ledger alone cannot show a double refund whose key changed: it holds two rows that both look right. Compare it with an export from the provider, grouped by run and intent instead of by key. [`effect-ledger-audit.js`](../../references/effect-ledger-audit.js) does this on two JSON Lines files and exits 1 when it finds something:
+
+```bash
+node effect-ledger-audit.js ledger.jsonl provider.jsonl \
+  --intent issue_refund=order_id,amount_cents
+```
+
 ## Common Rationalizations
 
 **"The model won't call the same tool twice. It can see it already did."**
